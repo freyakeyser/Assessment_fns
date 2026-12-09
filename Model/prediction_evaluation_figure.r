@@ -288,6 +288,7 @@ pe.fig <- function(input = NULL, growth = "both", years, graphic="screen",plot= 
       # This gets the biomass time series from each model run for any years that we have the data for from that model.
       for(i in 1:length(names(out.realized)))
       {
+        print(i)
         # Get the biomass, the year associated with that biomass, and the model "year" the biomass estimate was made...
         biomass.r[[names(out.realized)[i]]]$biomass <- out.realized[[i]]$median$B[(length(out.realized[[1]]$median$B)-length(years)+1):length(out.realized[[i]]$median$B)]
         biomass.r[[names(out.realized)[i]]]$year <- yrs[1:length(biomass.r[[names(out.realized)[i]]]$biomass)]
@@ -321,10 +322,10 @@ pe.fig <- function(input = NULL, growth = "both", years, graphic="screen",plot= 
       mod.bm <- NULL
       for(i in 1:num.years)
       {
-        proj.bm[[names(out.realized)[[i]]]] <- out.realized[[i]]$proj.bm.sims[out.realized[[i]]$proj.bm.sims > quantile(out.realized[[i]]$proj.bm.sims,0.1) &
-                                                                              out.realized[[i]]$proj.bm.sims < quantile(out.realized[[i]]$proj.bm.sims,0.9)]
-        tmp <- out.realized[[i]]$bm.sims[,ncol(out.realized[[i]]$bm.sims)]
-        mod.bm[[names(out.realized)[i]]] <- tmp[tmp > quantile(tmp,0.1) & tmp < quantile(tmp,0.9)]
+        proj.bm[[names(out.modelled)[[i]]]] <- out.modelled[[i]]$proj.bm.sims[out.modelled[[i]]$proj.bm.sims > quantile(out.modelled[[i]]$proj.bm.sims,0.1) &
+                                                                                out.modelled[[i]]$proj.bm.sims < quantile(out.modelled[[i]]$proj.bm.sims,0.9)]
+        tmp <- out.modelled[[i]]$bm.sims[,ncol(out.modelled[[i]]$bm.sims)]
+        mod.bm[[names(out.modelled)[i]]] <- tmp[tmp > quantile(tmp,0.1) & tmp < quantile(tmp,0.9)]
       } # for (i in 1:num.years)
       
       proj.bm <- melt(proj.bm,value.name = "bm")
@@ -353,10 +354,10 @@ pe.fig <- function(input = NULL, growth = "both", years, graphic="screen",plot= 
       mod.bm <- NULL
       for(i in 1:num.years)
       {
-        proj.bm[[names(out.modelled)[i]]] <- out.modelled[[i]]$proj.bm.sims[out.modelled[[i]]$proj.bm.sims > quantile(out.modelled[[i]]$proj.bm.sims,0.1) &
-                                                                              out.modelled[[i]]$proj.bm.sims < quantile(out.modelled[[i]]$proj.bm.sims,0.9)]
-        tmp <- out.modelled[[i]]$bm.sims[,ncol(out.modelled[[i]]$bm.sims)]
-        mod.bm[[names(out.modelled)[i]]] <- tmp[tmp > quantile(tmp,0.1) & tmp < quantile(tmp,0.9)]
+        proj.bm[[names(out.realized)[i]]] <- out.realized[[i]]$proj.bm.sims[out.realized[[i]]$proj.bm.sims > quantile(out.realized[[i]]$proj.bm.sims,0.1) &
+                                                                              out.realized[[i]]$proj.bm.sims < quantile(out.realized[[i]]$proj.bm.sims,0.9)]
+        tmp <- out.realized[[i]]$bm.sims[,ncol(out.realized[[i]]$bm.sims)]
+        mod.bm[[names(out.realized)[i]]] <- tmp[tmp > quantile(tmp,0.1) & tmp < quantile(tmp,0.9)]
       } # for (i in 1:num.years)
       proj.bm <- melt(proj.bm,value.name = "bm")
       names(proj.bm) <- c("bm","year")
@@ -403,5 +404,6 @@ pe.fig <- function(input = NULL, growth = "both", years, graphic="screen",plot= 
   print(paste("Mean residual =",round(mean(abs(resids))/mean(ests)*100,2),"%"))
   # Make a table of these results.
   tab1<-data.frame(Year=sort(out2$year[out2$type == "actual"]), Residual=resids, Proportion=prec)
+  
   return(list(pred.eval.summary = tab1)) # Return the above information as a table.
 } # end function

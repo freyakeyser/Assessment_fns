@@ -55,7 +55,7 @@
 ###############################################################################################################
 
 
-pred.eval <- function(input, priors, parameters, pe.years= NULL,model = "Assessment_fns/Model/DDwSE3_jags.bug",  growth = "both",
+pred.eval <- function(input, priors, parameters, pe.years= NULL,model = "/Model/DDwSE3_jags.bug",  growth = "both",
                       niter = NULL, nburn = NULL, nthin = NULL,nchains=NULL,
                       direct,direct_fns,j.seed=123,parallel=T,bank=NULL,save.res = "default")
 {
@@ -120,7 +120,7 @@ for(k in 1:length(growth))
 	   if(parallel == T)
 	   {
 	     outp <- jags.parallel(data =  c(priors,input.lst), inits = NULL,parameters.to.save = parameters,  
-	                         model.file = paste(direct,model,sep=""),n.chains = nchains, n.iter = niter, n.burnin = nburn, 
+	                         model.file = paste(direct_fns,model,sep=""),n.chains = nchains, n.iter = niter, n.burnin = nburn, 
 	                          n.thin = nthin,jags.seed = j.seed)
 	   }# end if(para = T)
 	    
@@ -128,7 +128,7 @@ for(k in 1:length(growth))
 	   if(parallel == F)
 	   {
 	     outp <- jags(data =  c(priors,input.lst), inits = NULL,parameters.to.save = parameters,  
-	                         model.file = paste(direct,model,sep=""),n.chains = nchains, n.iter = niter, n.burnin = nburn, 
+	                         model.file = paste(direct_fns,model,sep=""),n.chains = nchains, n.iter = niter, n.burnin = nburn, 
 	                         n.thin = nthin)
 	   } # end if(para = F)
 	   

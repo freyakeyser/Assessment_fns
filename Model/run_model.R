@@ -4,7 +4,7 @@
 run_model <- function(banks, yr, export.tables, direct, direct_fns, direct_out, nickname, run.model = T, model.dat = NULL,
                       strt.mod.yr=1986, nchains = 8,niter = 175000, nburn = 100000, nthin = 20,final.run = F,parallel = T,
                       make.diag.figs=T, make.update.figs=T, decision.seq=NULL, fig="screen", language="en",
-                      jags.model = "Assessment_fns/Model/DDwSE3_jags.bug",seed = 123,parameters = NULL){
+                      jags.model = "/Model/DDwSE3_jags.bug",seed = 123,parameters = NULL){
   
   require(R2jags) || stop("You need the R2jags package installed or this ain't gonna work")
   require(ggrepel)|| stop("You need the ggrepel package installed or this ain't gonna work")
@@ -229,14 +229,14 @@ for(fun in funs)
       if(parallel==F)
       {
         out <- jags(data =  c(prior.lst,DD.lst[[bnk]]), inits = NULL,parameters.to.save = parameters,  
-                    model.file = paste(direct,jags.model,sep=""),n.chains = nchains, n.iter = niter, n.burnin = nburn, 
+                    model.file = paste(direct_fns,jags.model,sep=""),n.chains = nchains, n.iter = niter, n.burnin = nburn, 
                     n.thin = nthin)
       }
       
       if(parallel==T)
       {
         out <- jags.parallel(data =  c(prior.lst,DD.lst[[bnk]]), inits = NULL,parameters.to.save = parameters,  
-                             model.file = paste(direct,jags.model,sep=""),n.chains = nchains, n.iter = niter, n.burnin = nburn, 
+                             model.file = paste(direct_fns,jags.model,sep=""),n.chains = nchains, n.iter = niter, n.burnin = nburn, 
                              n.thin = nthin,jags.seed = seed)
       }
       # How long did that take?
@@ -262,7 +262,7 @@ for(fun in funs)
       # If we are looking at one of the sub-areas we will go for 1/3 of the mean biomass estimate for the current year...
       if(!bnk %in% c("GBa","BBn")) {D_low[[bnk]] <- 0; D_high[[bnk]] <- out$BUGSoutput$mean$B[length(out$BUGSoutput$mean$B)]/3}
       # The increment size for the decision table.  500 for GBa and 50 for BBn
-      step <- ifelse(bnk == "GBa", 500,50) 
+      step <- ifelse(bnk == "GBa", 100,50) 
       
       # The interim TAC is known for GBa and BBn,
       if(bnk %in% c("GBa","BBn")) TACi[[bnk]] <- subset(manage.dat,year== (max(DD.dat$year)+1) & bank == bnk)$TAC
@@ -330,6 +330,7 @@ for(fun in funs)
              file=paste(direct_out,"Data/Model/",(yr+1),"/",bnk,"/Results/Final_model_results.RData",sep=""))
       } # end if(final.run == T) 
       # If you are still testing results the model will save here, 
+      browser()
       if(final.run == F && is.null(nickname))
       {
         save(DD.lst, DDpriors,DD.out,DD.dat,mod.out,mod.dat,cpue.dat,proj.dat,yr,D.tab,manage.dat,proj.catch,

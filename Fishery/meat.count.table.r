@@ -35,7 +35,7 @@ meat.count.table <- function(filenames, path)
     # we can actually get the both to work pretty easily...
     docs <- grepl(fnames[i], pattern=".doc")
     txts <- grepl(fnames[i], pattern=".txt")
-    
+
     # Make sure any character strings are not being converted to factors.
     if(docs == T) txtfile[[i]] <- read.table(text=read_doc(paste0(path, fnames[i])), fill=T,stringsAsFactors = F)
     if(txts == T) txtfile[[i]] <- read.table(paste0(path, fnames[i]), fill=T,stringsAsFactors = F)
@@ -57,34 +57,33 @@ meat.count.table <- function(filenames, path)
                                month = month,
                                year = year)
     
-    # Add the bank the the type of vessel.
+    # Add the bank and the type of vessel.
     txtfile[[i]]$bank <- bank
-    if(grepl(fnames[i], pattern="Fzn")) txtfile[[i]]$fleet <- "FT"
-    if(grepl(fnames[i], pattern="Frozen")) txtfile[[i]]$fleet <- "FT"
-    if(grepl(fnames[i], pattern="Fsh")) txtfile[[i]]$fleet <- "WF"
-    if(grepl(fnames[i], pattern="Fresh")) txtfile[[i]]$fleet <- "WF"
+    if(grepl(fnames[i], pattern="Fzn", ignore.case = T)) txtfile[[i]]$fleet <- "FT"
+    if(grepl(fnames[i], pattern="Frozen", ignore.case = T)) txtfile[[i]]$fleet <- "FT"
+    if(grepl(fnames[i], pattern="Fsh", ignore.case = T)) txtfile[[i]]$fleet <- "WF"
+    if(grepl(fnames[i], pattern="Fresh", ignore.case = T)) txtfile[[i]]$fleet <- "WF"
     print(i) # Print the progress
   } # end for(i in 1:num.files) 
   # Unwrap the list into a dataframe
-
   txtfiles <- do.call(rbind, txtfile)
   # Make sure the meat counts are numbers and the bank names are in the same case
   txtfiles$mc <- as.numeric(txtfiles$mc)
   txtfiles$bank <- tolower(txtfiles$bank)
   txtfiles$unID <- 1:nrow(txtfiles)
   # Now make a summary table with min/max and mean by banks and fleet, clearly the work of FK and her ddply skills on this one!
-  mctable1 <- txtfiles %>% group_by(fleet, bank) %>%
-    summarize(min=min(mc),
+  mctable1 <- txtfiles %>% dplyr::group_by(fleet, bank) %>%
+    dplyr::summarize(min=min(mc),
               max=max(mc),
               mean=mean(mc),
               trips=length(unique(unID)))
-  mctable2 <- txtfiles %>% group_by(bank) %>%
-    summarize(min=min(mc),
+  mctable2 <- txtfiles %>% dplyr::group_by(bank) %>%
+    dplyr::summarize(min=min(mc),
               max=max(mc),
               mean=mean(mc),
               trips=length(unique(unID)),
               fleet="all")
-  mctable <- full_join(mctable1, mctable2) %>% arrange(bank, fleet)    
+  mctable <- dplyr::full_join(mctable1, mctable2) %>% dplyr::arrange(bank, fleet)    
   
   # Return the pieces of interest
   return(list(meatcounts=txtfiles,

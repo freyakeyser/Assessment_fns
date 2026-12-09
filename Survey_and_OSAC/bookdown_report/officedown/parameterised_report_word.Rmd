@@ -200,16 +200,17 @@ mc$` ` <- c("Meat count")
 mc <- mc[,c(5,1:4)]
 spatial.stats.detail <- rbind(spatial.stats.detail, mc)
 
-
+spatial.sum.stats.clap.bnk <- spatial.sum.stats$clap[spatial.sum.stats$clap$bank==params$bank,]
+spatial.sum.stats.clap.bnk$` ` <- rownames(spatial.sum.stats.clap.bnk)
+rownames(spatial.sum.stats.clap.bnk) <- NULL
+spatial.sum.stats.clap.bnk <- spatial.sum.stats.clap.bnk[,c(7, 1:4)]
 ```
 
 **Pre-recruit, recruit, and fully-recruited abundance:**
 
 The spatial distributions of pre-recruit, recruit, and fully-recruited scallop are shown in the upcoming maps. The colours are based on a geostatistical model that uses a Gaussian Markov Random Field (GMRF) to predict the spatial distribution.  
 
-Starting in the spring of 2025, the geostatistical models were generated using the *sdmTMB* package in R. Previously, the *inla* package was used. 
-
-_These models may not represent the full range of values observed during the survey._
+_Starting in the spring of 2025, the geostatistical models were generated using the *sdmTMB* package in R. Previously, the *inla* package was used. These models may not represent the full range of values observed during the survey._
 
 ```{r, echo=F, tab.cap="Summary statistics for tow abundance by size class, for the current survey."}
 table <- spatial.stats.abund
@@ -232,11 +233,32 @@ table
 
 ```
 
+# Clapper maps
+```{r, echo=F, tab.cap="Summary statistics for clapper number and percentage per tow for the current survey."}
+table <- spatial.sum.stats.clap.bnk
+
+table 
+
+```
+
 
 ## Clapper time series 
 
-Patterns in natural mortality are represented by the percentage of clappers (dead scallop, with empty hinged shells) caught in the survey tows.  
+Patterns in natural mortality are represented by the number and percentage of clappers (dead scallop, with empty hinged shells) caught in the survey tows.  
+
 _The percentage is calculated as the number of clappers in each size class relative to the total of dead and live scallop caught in that size class (Figure `r fignum[11]`). Survey tows are standardized to 800 metres. `r if(params$bank %in% c("Ban", "BanIce", "Mid", "GB")) fig1foot` Table `r tabnum[5]` provides the plotted values for the current and previous surveys, and long term medians, by size class._
+
+```{r, echo=FALSE, message=F, tab.cap="Number of clappers per standardized tow by size class, for the current survey, previous survey, and long term median."}
+table <- highlights[highlights$bank==params$bank & highlights$variable %in% c("NPRclap", "NRclap", "Nclap"), c("variable", "lastyear", "thisyear", "LTM")]
+table$variable <- c(paste0("Pre-recruits (<", sizes$RS[sizes$bank==params$bank]$size, "mm)"),
+                    paste0("Recruits (", sizes$RS[sizes$bank==params$bank]$size, "-", (sizes$CS[sizes$bank==params$bank]$size-1), "mm)"),
+                    paste0("Fully-recruited ($\\geq$", sizes$CS[sizes$bank==params$bank]$size, "mm)"))
+names(table) <- c("Size class", paste0(yeartable[yeartable$bank==params$bank, "lastyear"], " survey"), paste0(yeartable[yeartable$bank==params$bank, "currentyear"], " survey"), "Long term median")
+rownames(table) <- NULL
+
+table
+```
+
 
 ```{r, echo=FALSE, message=F, tab.cap="Percentage of clappers per standardized tow by size class, for the current survey, previous survey, and long term median."}
 table <- highlights[highlights$bank==params$bank & highlights$variable %in% c("PRpercentclap", "Rpercentclap", "Cpercentclap"), c("variable", "lastyear", "thisyear", "LTM")]

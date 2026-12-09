@@ -40,7 +40,7 @@
 
 fishery_figures <- function(fish.dat, max.date = format(Sys.time(), "%Y-%m-%d"),years = 1981:format(Sys.time(), "%Y"),
                             bnk = c("Ban","Mid","Sab","Ger","BBs","BBn","GBa","GBb"),log.ts =F, grids = 1/60, fun = sum,
-                            lvl = c(10,50,100,500,1000,5000,10000,50000),add.titles = T, poly.brd = NULL,
+                            lvl = c(1,10,50,100,500,1000,5000,10000,50000),add.titles = T, poly.brd = NULL,
                             direct, direct_fns, save.fig = T)
 {
   # Load required packages and local functions.
@@ -88,6 +88,7 @@ for(fun in funs)
   
   # Now subset the fishery data if we need to remove some data (usually b/c recent data is not QA/QC ready) ...
   fish.dat <- subset(fish.dat, date < max.date)
+  fish.dat$bankreal <- fish.dat$bank
   yr <- max(years)
   # Just how fishery.dat is structured you don't want to use the subset data (it is looking for BBs data too
   # DK note this is something that should be fixed up in the code, but not right now!
@@ -100,6 +101,10 @@ for(fun in funs)
   for(i in 1:length(bnk))
   {
     print(bnk[i])
+    if(bnk[i] == "25") fish.dat$bank[fish.dat$bank %in% c("Ban", "Mid", "Sab")] <- 25
+    if(bnk[i] == "26") fish.dat$bank[fish.dat$bank %in% c("BBn", "BBs", "Ger")] <- 26
+    if(bnk[i] == "27") fish.dat$bank[fish.dat$bank %in% c("GBa", "GBb")] <- 27
+    if(!bnk[i] %in% c("25", "26", "27")) fish.dat$bank <- fish.dat$bankreal
     # Get the CPUE for the bank
     cpue.combo[[bnk[i]]] <- fishery.dat(fish.dat,bk=bnk[i],yr=years,method='jackknife',direct=direct, direct_fns=direct_fns)
     cpue.wf[[bnk[i]]] <- fishery.dat(fish.dat[fish.dat$fleet == "WF",],bk=bnk[i],yr=years,method='jackknife',direct=direct, direct_fns=direct_fns)
@@ -139,12 +144,13 @@ for(fun in funs)
     ft.cpue <- data.frame(year = cpue.ts[[bnk[i]]]$year,cpue = cpue.ts[[bnk[i]]]$ft.cpue)
     # For the moment only do the FT/WF breakdown for BBn, GBa, and GBb, FT's aren't used as much on the shoulder banks so they really just
     # clutter things up...
-    if(bnk[i] %in% c("BBn","GBa","GBb"))
+    
+    if(bnk[i] %in% c("BBn","GBa","GBb", "27",))
     {
       fishsum.plt(cpue.ts[[bnk[i]]],years=years,add.title = F,cx.mn=3,bnk=bnk[i],logged=F,lwd=12, 
                 wf.cpue = wf.cpue,ft.cpue = ft.cpue, direct_fns=direct_fns)
     } # end if(bnk[i] %in% c("BBn","GBa","GBb"))
-    if(bnk[i] %in% c("Sab","Mid","Ban","Ger","SPB","BBs"))
+    if(bnk[i] %in% c("Sab","Mid","Ban","Ger","SPB","BBs","25", "26"))
     {
       fishsum.plt(cpue.ts[[bnk[i]]],years=years,add.title = F,cx.mn=3,bnk=bnk[i],logged=F,lwd=12, direct_fns=direct_fns)
     } # end if(bnk[i] %in% c("BBn","GBa","GBb"))  
@@ -171,11 +177,11 @@ for(fun in funs)
     {
     # Remove any NA's from the data and give a warning...
     if(any(is.na(bnk.fish.dat)==T)) 
-      {
-    message(paste("Heads up", bnk[i], "has NA's in it, check your data!! I will remove and continue calculations for now"))
-    bnk.fish.dat <- na.omit(bnk.fish.dat)
-      } # if(any(is.na(bnk.fish.dat)==T)) 
-   
+    {
+      message(paste("Heads up", bnk[i], "has NA's in it, check your data!! I will remove and continue calculations for now"))
+      bnk.fish.dat <- na.omit(bnk.fish.dat)
+    } # if(any(is.na(bnk.fish.dat)==T)) 
+      
       # If the current bank has a seedbox then grab it so we can plot it later
       if(nrow(subset(seedboxes,Bank==bnk[i] & Open >= paste(yr,"-01-01",sep="")))>0)
       {
@@ -186,6 +192,9 @@ for(fun in funs)
       # Get the survey boundary polygon for the bank 
       bnk.sfa.poly <- subset(sfa.polys,bank==bnk[i])
       if(bnk[i]=="Mid") bnk.sfa.poly <- sfa.polys[sfa.polys$bank=="Sab",]
+      if(bnk[i]=="25") bnk.sfa.poly <- sfa.polys[sfa.polys$bank %in% c("Sab", "Ban"),]
+      if(bnk[i]=="26") bnk.sfa.poly <- sfa.polys[sfa.polys$label %in% c("SFA26S", "SFA26N", "SFA26"),] 
+      if(bnk[i]=="27") bnk.sfa.poly <- sfa.polys[sfa.polys$label %in% c("SFA27A", "SFA27B"),] 
 
       # discovered in 2021 that german was being clipped to the detailed polygon. Stole this code from survey summary figures_sf to get boundary
       # if(bnk[i] == "Ger" & yr>2020) {
@@ -228,7 +237,7 @@ for(fun in funs)
       if(add.titles == T) titl <- paste("Spatial Distribution of Catch (",bnk[i],"-",yr,")",sep="")
       if(add.titles== F) titl <- c("")
       
-      if(bnk[i] != "SPB"  && bnk[i] != "Sab") ScallopMap(bnk[i],poly.lst=bnk.polys[1:2],poly.border=bnk.polys[[2]]$border,xlab="",ylab="",
+      if(bnk[i] != "SPB"  && bnk[i] != "Sab" && bnk[i] !="Ban") ScallopMap(bnk[i],poly.lst=bnk.polys[1:2],poly.border=bnk.polys[[2]]$border,xlab="",ylab="",
                                                           title=titl, bathy.source="quick",
                                                           plot.bathy = T,plot.boundries = T,boundries="offshore",direct=direct, direct_fns=direct_fns,cex.mn=2,dec.deg = F)
       if(bnk[i] == "SPB") ScallopMap("SPB-banks",poly.lst=bnk.polys[1:2],poly.border=bnk.polys[[2]]$border,xlab="",ylab="",
@@ -239,6 +248,10 @@ for(fun in funs)
       if(bnk[i] == "Sab") ScallopMap(bnk[i],poly.lst=bnk.polys[1:2],poly.border=bnk.polys[[2]]$border,xlab="",ylab="",
                                      title=titl, bathy.source="quick",
                                      plot.bathy = T,plot.boundries = F,direct=direct, direct_fns=direct_fns,cex.mn=2,dec.deg = F)
+      
+      if(bnk[i] == "Ban") ScallopMap("Ban-Wide",poly.lst=bnk.polys[1:2],poly.border=bnk.polys[[2]]$border,xlab="",ylab="",
+                                                         title=titl, bathy.source="quick",
+                                                         plot.bathy = T,plot.boundries = T,boundries="offshore",direct=direct, direct_fns=direct_fns,cex.mn=2,dec.deg = F)
       
       tlvls<-lvls/1000
       legend("bottomleft",c(paste(tlvls[-length(tlvls)],'-',tlvls[-1],sep=''),paste(tlvls[length(tlvls)],'+',sep='')),

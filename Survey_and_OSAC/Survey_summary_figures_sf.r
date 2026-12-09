@@ -633,7 +633,7 @@ for(fun in funs)
     # We need to make a mesh for the plots from which we had data from all tows
     # and a mesh for the plots from which we only had data for select tows (i.e. condition factor)
     # Only run this for the full banks, we don't want to run this for the "sub-areas"
-    if(banks[i] %in% c("BBn" ,"BBs" ,"Ger", "Mid", "Ban", "BanIce", "Sab", "GB" ,"GBb", "GBa"))
+    if(banks[i] %in% c("BBn" ,"BBs" ,"Ger", "Mid", "Ban", "BanIce", "Sab", "GB" ,"GBb", "GBa", spat.name))
     {    
       # If we are making spatial plots do this
       spatial.maps <- plots[grep("spatial",plots)]
@@ -705,12 +705,13 @@ for(fun in funs)
                                lat=pot.grow[[banks[i]]]$lat[pot.grow[[banks[i]]]$year == yr])
         }# end if(banks[i] %in% c("Mid","Sab","Ger","BBn","BBs","Ban","SPB","GB"))
         # I want 1 mesh for all of Georges bank summer survey.
-        if(banks[i] %in% c("GBa", "GBb")) 
+        
+        if(banks[i] %in% c("GBa", "GBb", spat.name)) 
         {
           loc <- data.frame(lon = c(surv.Live[["GBa"]]$lon[surv.Live[["GBa"]]$year == yr],surv.Live[["GBb"]]$lon[surv.Live[["GBb"]]$year == yr]),
                             lat=c(surv.Live[["GBa"]]$lat[surv.Live[["GBa"]]$year == yr],surv.Live[["GBb"]]$lat[surv.Live[["GBb"]]$year == yr]))
         }
-        if(banks[i] %in% c("GBa")){
+        if(banks[i] %in% c("GBa", spat.name)){
           # The condition and meat count data.
           loc.cf <- unique(data.frame(lon = c(cf.data[["GBa"]]$pred.dat$lon[cf.data[["GBa"]]$pred.dat$year==yr],cf.data[["GBa"]]$pred.dat$lon[cf.data[["GBa"]]$pred.dat$year==yr]),
                                lat = c(cf.data[["GBa"]]$pred.dat$lat[cf.data[["GBa"]]$pred.dat$year==yr],cf.data[["GBa"]]$pred.dat$lat[cf.data[["GBa"]]$pred.dat$year==yr])))
@@ -734,7 +735,7 @@ for(fun in funs)
           bound.poly.surv.sf <- st_transform(st_as_sf(bound.poly.surv.sp),crs = 32620)
         }  
         
-        if(banks[i] %in% c("GBa","GBb","BBn","GB","Ger")) 
+        if(banks[i] %in% c("GBa","GBb","BBn","GB","Ger", spat.name)) 
         {
           loc.sf <- st_as_sf(loc,coords = c('lon','lat'),crs = 4326)
           loc.sf <- st_transform(loc.sf,crs = 32619)
@@ -769,1030 +770,1072 @@ for(fun in funs)
         }
       } # end if(length(spatial.maps)> 0 || plots[grep("Survey",plots)])
       #
+      
+      if(any(plots == "user.SH.bins") || 
+         INLA == "run.full"){
+        # Get the number of these calculations we need to make..
+        if(banks[i]  != "Ger")
+        {
+          num.bins <- length(survey.obj[[banks[i]]]$bin.names)
+          bin.names <- survey.obj[[banks[i]]]$bin.names
+          user.bins <- survey.obj[[banks[i]]]$user.bins
+        } # end if(banks[i]  != "Ger")
+        if(banks[i]  == "Ger")
+        {
+          num.bins <- length(spr.survey.obj$bin.names)
+          bin.names <- spr.survey.obj$bin.names
+          user.bins <- spr.survey.obj$user.bins
+        } # end if(banks[i]  == "Ger")
+      }
+      
       # If we want spatial maps or seedboxes and/or have user SH.bins (for both of which we will produce all figures automatically.)
-      if((length(spatial.maps > 0) || any(plots %in% "user.SH.bins"))) 
-      {
-        mod.res <- NULL # This will contain the model results for the spatial figures
-        # Set up the resolution for the spatial plots, low is relatively fast, high is quite slow
-        if(length(s.res) == 2) s.res <- s.res
-        if(any(s.res == "high")) s.res <- c(250,250)
-        if(any(s.res == "low")) s.res <- c(25,25)
-        
-        #
-        # This section only needs run if we are running the INLA models
-        if(length(grep("run",INLA)) > 0)
-        {
-          # This is how the mesh and A matrix are constructed
-          # Build the mesh, for our purposes I'm hopeful this should do the trick, should cover our entire survey area.
-          cat("ALERT!  I'm building the mesh for",banks[i], "if this hangs here please try using a different offset for this bank.. \n")
-          #
-          # Guidelines for meshes from Zuur, I expect the range for the process in these areas to be around 5 km (i.e. size of a bed.)
-          # Using 10 km makes a mesh that seems to lead to weird behaviour so be warned!!
-          range <- 5 * 1000 ; max.edge <- range/5
-          #if(banks[i] == "Ger") range <- 7.5 * 1000 ; max.edge <- range/5
-          if(banks[i] == "Ban") range <- 15 * 1000 ; max.edge <- range/5
-          
-          if(!banks[i] %in% c("GB","Ger", "Sab")) {
-            mesh <- sdmTMB::make_mesh(data = as.data.frame(st_coordinates(loc.sf))/1000, 
-                                       xy_cols = c("X", "Y"), 
-                                       fmesher_func = fmesher::fm_mesh_2d_inla,
-                                       cutoff = 0.5, # minimum triangle edge length
-                                       max.edge = c(5, 5), # inner and outer max triangle lengths
-                                       offset = c(5, 5)) # inner and outer border widths)
-          }
-          if(banks[i] %in% c("Ger")) {
-              shpf_map <- st_read(paste0(gis.repo, "/survey_boundaries/Ger_east.shp")) %>%
-                st_transform(32619)
-              xmin_ger <- data.frame(x=rep(as.numeric(st_bbox(shpf_map)$xmin),2), 
-                                     y=c(as.numeric(st_bbox(shpf_map)$ymin), as.numeric(st_bbox(shpf_map)$ymax)))
-              xmin_ger <- st_as_sf(xmin_ger, coords=c("x", "y"), crs=32619) %>% group_by(1) %>% dplyr::summarize(do_union=F) %>% st_cast("MULTILINESTRING")
-              shpf_map <- lwgeom::st_split(shpf_map, xmin_ger) %>% 
-                st_collection_extract("POLYGON") %>%
-                mutate(ID = 1:length(ID)) %>%
-                filter(ID==1)
-            bound.poly.surv.sf <- shpf_map
-            st_geometry(shpf_map) <- st_geometry(shpf_map)/1000
-            mesh <- sdmTMB::make_mesh(data = as.data.frame(st_coordinates(loc.sf))/1000, 
-                                     xy_cols = c("X", "Y"), 
-                                     fmesher_func = fmesher::fm_mesh_2d_inla,
-                                     boundary = fmesher::fm_as_segm(shpf_map),
-                                     cutoff = 0.5, # minimum triangle edge length
-                                     max.edge = c(5, 5), # inner and outer max triangle lengths
-                                     offset = c(5, 5)) # inner and outer border widths)
-          }
-          if(banks[i] %in% c("GB")) {
-            bound <- st_transform(bound.poly.surv.sf, 32619)
-            st_geometry(bound) <- st_geometry(bound)/1000
-            mesh <- sdmTMB::make_mesh(data = as.data.frame(st_coordinates(loc.sf))/1000, 
-                                      xy_cols = c("X", "Y"), 
-                                      fmesher_func = fmesher::fm_mesh_2d_inla,
-                                      boundary = fmesher::fm_as_segm(bound),
-                                      cutoff = 0.5, # minimum triangle edge length
-                                      max.edge = c(5, 5), # inner and outer max triangle lengths
-                                      offset = c(5, 5)) # inner and outer border widths)
-          }
-          if(banks[i] %in% c("Sab")) {
-            bound <- st_buffer(st_transform(bound.poly.surv.sf, 32620),dist = 1000)
-            st_geometry(bound) <- st_geometry(bound)/1000
-            mesh <- sdmTMB::make_mesh(data = as.data.frame(st_coordinates(loc.sf))/1000, 
-                                       xy_cols = c("X", "Y"), 
-                                       fmesher_func = fmesher::fm_mesh_2d_inla,
-                                       boundary = fmesher::fm_as_segm(bound),
-                                       cutoff = 0.5, # minimum triangle edge length
-                                       max.edge = c(5, 5), # inner and outer max triangle lengths
-                                       offset = c(5, 5)) # inner and outer border widths)
-          }
-          #mesh <- mesh2$mesh
-          # # Will this work for them all I wonder? Max edge should be around 1/5 of the range according to Zuur
-          # mesh <- inla.mesh.2d(loc, boundary= fmesher::fm_as_segm(bound.poly.surv.sp), max.edge=c(1,5)*max.edge, cutoff=max.edge)
-          # if(banks[i] %in% c("GBa","GBb","BBn","GB","Ger")) mesh$crs <- raster::crs(st_crs(32619)[[2]])
-          # if(banks[i] %in% c("Mid","Sab","BBs")) mesh$crs <- raster::crs(st_crs(32620)[[2]])
-          # if(banks[i] %in% c("Ban","BanIce","SPB")) mesh$crs <- raster::crs(st_crs(32621)[[2]])
-          plot(mesh) # For testing I want to plot this to see it and ensure it isn't crazy for the moment...
-          #if(!banks[i] %in% c("GB", "Ban", "BanIce", "Sab")) mesh <- inla.mesh.2d(loc, boundary= fmesher::fm_as_segm(bound.poly.surv.sp), max.edge=c(1,5)*max.edge, cutoff=max.edge/1.5)
-          #if(banks[i] == "GB") mesh <- inla.mesh.2d(loc, boundary=bound.buff, max.edge=c(0.04))
-          #if(banks[i] == "Sab") mesh <- inla.mesh.2d(loc, boundary=bound.buff, max.edge=c(0.05))
-          #if(banks[i] %in% c("Ban", "BanIce")) mesh <- inla.mesh.2d(loc, boundary=bound.buff, max.edge=c(0.075))
-          windows(11,11) ; plot(mesh) ;  plot(bound.poly.surv.sp,add=T,lwd=2)
-          cat("Mesh successful, woot woot!!")
-          # Now make the A matrix
-          #
-          
-          # A <- inla.spde.make.A(mesh, loc)
-          # if(banks[i] %in% c("GBa", "GBb", "GB")) A.cf <- inla.spde.make.A(mesh,loc.cf)
-          # if(!banks[i] %in% c("GBa", "GBb", "GB")) A.cf <- A
-          # 
-          # # We can just make the one spde object for all of these as well.
-          # spde <- inla.spde2.pcmatern(mesh,    
-          #                             prior.sigma=c(2,0.5), # The probabiliy (second number) that the marginal standard deviation (first number) is larger than the first number
-          #                             prior.range=c(range,0.5)) # The Meidan range and the probability that the range is less than this..
-          # # Because of the generally thin spacing on GB we need to decrease the spatial correlation distance and allow for more spatial variability in the 
-          # # data, so I have changed the priors...  Revised by DK August 2018, not fully incorporated into the Spring Survey summary presentation
-          # # previous prior.range was c(1,0.5) (July 2018 spring survey summary used this value)
-          # if(banks[i] %in% c("GB", "Sab"))
-          # {
-          #   spde <- inla.spde2.pcmatern(mesh,    
-          #                               prior.sigma=c(4,0.75), # The probabiliy that the marginal standard deviation (first number) is larger than second number
-          #                               prior.range=c(range,0.5)) # The Meidan range and the probability that the range is less than this..
-          # }
-          # 
-          ## All of our abundance spatial plots are counts
-          family1 = "poisson"
-          family1.cf <- "gaussian" # For CF, MC,MW, and SH they are more normal so go with a gaussian.
-          family.clap <- "beta" # I haven't found a good family for the clapper data, for the moment the poisson does a decent job as long
-          # as we don't have very high clapper values (i.e. near 100%), it can get weird there, but I can't find a better likelihood yet...
-          # I tried a beta and it wants to really smooth the surface far too much unfortunately, might work if we had higher clapper values, but when
-          # low it just basically sets everything down toward 0.
-          family.gp <- "lognormal" # This could use some more thought....
-          
-          # # but I need to truncate the predicted values that are > 100 to be 100 which is BS...
-          # # As soon as you make a spatial model make your own intercept.  Here is
-          # a0 <- 1 # intercept
-          # # Mostly just using stock priors, again fine for our purposes for the moment.
-          # #pcprec <- list(prior='pc.prec', param=c(0.5, 0.5))
-          # # Add an index to the data
-          # # The spatial model, simple model with a intercept (overall bank average) with the spde spatial component
-          # # basically the random deviations for each piece of the mesh.
-          # formula3 <- y ~ 0 + a0 + f(s, model=spde)
-          
-          # if we have maps to be made and we aren't simply loading in the INLA results we need to run this bit.
-          if(length(spatial.maps) > 0)
-          {
-            # Get the data needed....
-            if(banks[i] %in% c("GBb", "GBa")) 
-            {
-              tmp.dat <- dplyr::full_join(surv.Live[["GBa"]][surv.Live[["GBa"]]$year == yr,],surv.Live[["GBb"]][surv.Live[["GBb"]]$year == yr,])
-              tmp.cf <- tmp.dat
-              tmp.clap <- dplyr::full_join(surv.Clap[["GBa"]][surv.Clap[["GBa"]]$year == yr,],surv.Clap[["GBb"]][surv.Clap[["GBb"]]$year == yr,])
-              tmp.gp <- dplyr::full_join(pot.grow[["GBa"]][pot.grow[["GBa"]]$year == yr,], pot.grow[["GBb"]][pot.grow[["GBb"]]$year == yr,])
-              tmp.gp <- dplyr::left_join(tmp.dat[,c("tow", "lon", "lat")], tmp.gp)
-            }  # end if(banks[i] %in% c("GBb","GBa")) 
-            
-            if(banks[i] %in% c("Mid","Sab","Ger","BBn","BBs","Ban","BanIce","SPB","GB")) 
-            {  
-              tmp.dat <- surv.Live[[banks[i]]][surv.Live[[banks[i]]]$year == yr,]
-              tmp.cf <-  CF.current[[banks[i]]][CF.current[[banks[i]]]$year == yr,]
-              tmp.clap <- surv.Clap[[banks[i]]][surv.Clap[[banks[i]]]$year == yr,]
-              if(!banks[i] == "BanIce") tmp.gp <- pot.grow[[banks[i]]][pot.grow[[banks[i]]]$year == yr,]
-              if(banks[i]=="GB") tmp.gp <- na.omit(pot.grow[[banks[i]]][pot.grow[[banks[i]]]$year == yr,])
-            } # end if(banks[i] %in% c("Mid","Sab","Ger","BBn","BBs","Ban","BanIce","SPB","GB")) 
-            tmp.dat <- add_utm_columns(tmp.dat, c("lon", "lat"), utm_crs=st_crs(loc.sf))
-            tmp.cf <- add_utm_columns(tmp.cf, c("lon", "lat"), utm_crs=st_crs(loc.sf))
-            tmp.clap <- add_utm_columns(tmp.clap, c("lon", "lat"), utm_crs=st_crs(loc.sf))
-            tmp.gp <- dplyr::left_join(tmp.dat[,c("tow", "X","Y")], tmp.gp)
-            
-            if(banks[i] %in% c("Mid", "GB")) {
-              tmp.cf <- tmp.dat
-            }
-            
-            # Now loop through each spatial map we want to make.
-            fitted <- NULL
-            for(k in 1:length(spatial.maps))
-            {
-              # In the next bunch of if statements we run the INLA model and we get the figure titles sorted out.
-              if(spatial.maps[k] %in% c("PR-spatial", "Rec-spatial", "FR-spatial"))    
-              {
-                if(spatial.maps[k] == "PR-spatial") tmp.dat$out <- tmp.dat$pre
-                if(spatial.maps[k] == "Rec-spatial") tmp.dat$out <- tmp.dat$rec
-                if(spatial.maps[k] == "FR-spatial") tmp.dat$out <- tmp.dat$com
-                
-                # the model using sdmTMB
-                print(spatial.maps[k])
-                
-                 fitted[[spatial.maps[k]]] <- sdmTMB(
-                  out ~ 1, 
-                  data = tmp.dat,
-                  family = poisson(link="log"),
-                  mesh = mesh,
-                  spatial = "on")
-                
-                sane <- sanity( fitted[[spatial.maps[k]]])
-                
-                if(sum(unlist(sane))<7) {
-                   fitted[[spatial.maps[k]]] <- sdmTMB(
-                     out ~ 1, 
-                     data = tmp.dat,
-                     family = tweedie(link="log"),
-                     mesh = mesh,
-                     spatial = "on")
-                   
-                   sane <- sanity(fitted[[spatial.maps[k]]])
-                   
-                   if(sum(unlist(sane))<7) {
-                     fitted[[spatial.maps[k]]] <- sdmTMB(
-                       out ~ 1, 
-                       data = tmp.dat,
-                       family = nbinom1(link="log"),
-                       mesh = mesh,
-                       spatial = "on")
-                     
-                     sane <- sanity( fitted[[spatial.maps[k]]])
-                     
-                    if(sum(unlist(sane))<7) {stop(paste0("sanity check failed for all three families attempted (", spatial.maps[k], "-", banks[i],"). I did my best, so now it's time to ask Dave."))}
-                  }
-                }
-                
-                # # This is the stack for estimation from the INLA model
-                # stk <- inla.stack(tag="est",data=list(y = round(tmp.dat$pre,0), link=1L),
-                #                   effects=list(data.frame(a0=rep(1, nrow(tmp.dat))), s = 1:spde$n.spde),
-                #                   A = list(1, A))
-                # # This is the INLA model itself
-                # mod <- inla(formula3, family=family1, data = inla.stack.data(stk),
-                #             control.predictor=list(A=inla.stack.A(stk),link=1L, compute=T))
-                # 
-                # fitted[[spatial.maps[k]]] <- data.frame(fitted = mod$summary.fitted.values$mean[1:length(tmp.dat$pre)],
-                #                                         dat=tmp.dat$pre)
-              } # end if(spatial.maps[k] %in% c("PR-spatial", "Rec-spatial", "FR-spatial"))   
-              
-             if(spatial.maps[k] %in% c("CF-spatial", "MC-spatial"))       
-              {
-                print(spatial.maps[k])
-               
-               if(spatial.maps[k] == "CF-spatial") tmp.cf$out <- tmp.cf$CF 
-               if(spatial.maps[k] == "MC-spatial") tmp.cf$out <- tmp.cf$meat.count 
-               
-                fitted[[spatial.maps[k]]] <- sdmTMB(
-                  out ~ 1, 
-                  data = tmp.cf,
-                  family = gaussian(),
-                  mesh = mesh,
-                  spatial = "on")
-                
-                sane <- sanity( fitted[[spatial.maps[k]]])
-                
-                if(sum(unlist(sane))<7) {
-                   fitted[[spatial.maps[k]]] <- sdmTMB(
-                    out ~ 1, 
-                    data = tmp.cf,
-                    family = gaussian(link="log"),
-                    mesh = mesh,
-                    spatial = "on")
-                  
-                  sane <- sanity( fitted[[spatial.maps[k]]])
-                  if(sum(unlist(sane))<7 & (sane$hessian_ok ==F | sane$eigen_values_ok==F)) {
-                    
-                    # Try a diff mesh
-                    if(banks[i] == "GB" & yr==2026) {
-                      mesh2 <- sdmTMB::make_mesh(data = as.data.frame(st_coordinates(loc.sf))/1000, 
-                                                xy_cols = c("X", "Y"), 
-                                                fmesher_func = fmesher::fm_mesh_2d_inla,
-                                                boundary = fmesher::fm_as_segm(bound),
-                                                cutoff = 1.5, # minimum triangle edge length
-                                                max.edge = c(5, 5), # inner and outer max triangle lengths
-                                                offset = c(5, 5)) # inner and outer border widths)
-                      
-                      fitted[[spatial.maps[k]]] <- sdmTMB(
-                        out ~ 1, 
-                        data = tmp.cf,
-                        family = gaussian(),
-                        mesh = mesh2,
-                        spatial = "on")
-                      
-                      sane <- sanity( fitted[[spatial.maps[k]]])
-                      if(sum(unlist(sane))<7 & (sane$hessian_ok ==F | sane$eigen_values_ok==F)) {
-                        stop(paste0("sanity check failed for all three families attempted (", spatial.maps[k], "-", banks[i],"). I did my best, so now it's time to ask Dave."))}
-                    }
-                    
-                  }
-                }
-                # # This is the stack for the INLA model
-                # stk <- inla.stack(tag="est",data=list(y = tmp.cf$CF, link=1L),
-                #                   effects=list(a0 = rep(1, nrow(tmp.cf)), s = 1:spde$n.spde),
-                #                   A = list(1, A.cf))
-                # # This is the INLA model itself
-                # mod <- inla(formula3, family=family1.cf, data = inla.stack.data(stk),
-                #             control.predictor=list(A=inla.stack.A(stk),link=link, compute=TRUE))
-                # fitted[[spatial.maps[k]]] <- data.frame(fitted = mod$summary.fitted.values$mean[1:length(tmp.cf$CF)],
-                #                                         dat=tmp.cf$CF)
-              }# end if(spatial.maps[k] %in% c("CF-spatial", "MC-spatial"))  
-              # THis seems to be making sense...
-              
-              if(spatial.maps[k] %in% c("Clap-spatial", "Clap-abund-spatial"))        
-              {
-                if(spatial.maps[k] =="Clap-spatial") {
-                  
-                  print('Clap-spatial')
-                  
-                    fitted[[spatial.maps[k]]] <- sdmTMB(
-                    clap.prop/100 ~ 1, 
-                    data = tmp.clap,
-                    family = binomial(link="logit"),
-                    weights = tmp.clap$tot,
-                    mesh = mesh,
-                    spatial = "on")
-                  
-                  sane <- sanity( fitted[[spatial.maps[k]]])
-                  
-                  if(sum(unlist(sane))<7) {
-                    fitted[[spatial.maps[k]]] <- sdmTMB(
-                      clap.prop ~ 1, 
-                      data = tmp.clap,
-                      family = poisson(link="log"),
-                      mesh = mesh,
-                      spatial = "on")
-                    
-                    sane <- sanity(fitted[[spatial.maps[k]]])
-                    
-                    if(sum(unlist(sane))<7) {
-                      fitted[[spatial.maps[k]]] <- sdmTMB(
-                        clap.prop ~ 1, 
-                        data = tmp.clap,
-                        family = nbinom1(link="log"),
-                        mesh = mesh,
-                        spatial = "on")
-                      
-                      sane <- sanity(fitted[[spatial.maps[k]]])
-                      
-                      if(sum(unlist(sane))<7 & (sane$hessian_ok ==F | sane$eigen_values_ok==F)) {stop(paste0("sanity check failed for all three families attempted (Clap-spatial, ", banks[i],"). I did my best, so now it's time to ask Dave."))}
-                    }
-                  }
-                }
-                
-                if(spatial.maps[k] =="Clap-abund-spatial") {
-                  
-                  print('Clap-abund-spatial')
-                  
-                  fitted[[spatial.maps[k]]] <- sdmTMB(
-                    tot ~ 1, 
-                    data = tmp.clap,
-                    family = poisson(link="log"),
-                    mesh = mesh,
-                    spatial = "on")
-                  
-                  sane <- sanity( fitted[[spatial.maps[k]]])
-                  
-                  if(sum(unlist(sane))<7) {
-                    fitted[[spatial.maps[k]]] <- sdmTMB(
-                      tot ~ 1, 
-                      data = tmp.clap,
-                      family = tweedie(link="log"),
-                      mesh = mesh,
-                      spatial = "on")
-                    
-                    sane <- sanity(fitted[[spatial.maps[k]]])
-                    
-                    if(sum(unlist(sane))<7) {
-                      fitted[[spatial.maps[k]]] <- sdmTMB(
-                        tot ~ 1, 
-                        data = tmp.clap,
-                        family = nbinom1(link="log"),
-                        mesh = mesh,
-                        spatial = "on")
-                      
-                      sane <- sanity( fitted[[spatial.maps[k]]])
-                      
-                      if(sum(unlist(sane))<7 & (sane$hessian_ok ==F | sane$eigen_values_ok==F)) {stop(paste0("sanity check failed for all three families attempted (Clap-abund-spatial, ", banks[i],"). I did my best, so now it's time to ask Dave."))}
-                    }
-                  }
-                }
-                
-                # # Beta transform
-                # tmp.clap$clap.prop <- beta.transform(tmp.clap$clap.prop/100)
-                # # This is the stack for the INLA model
-                # stk <- inla.stack(tag="est",data=list(y = tmp.clap$clap.prop, link=1L),
-                #                   effects=list(a0 = rep(1, nrow(tmp.clap)), s = 1:spde$n.spde),
-                #                   A = list(1, A))
-                # # This is the INLA model itself
-                # mod <- inla(formula3, family=family.clap, data = inla.stack.data(stk),
-                #             control.predictor=list(A=inla.stack.A(stk),link=link, compute=TRUE))
-                # 
-                # fitted[[spatial.maps[k]]] <- data.frame(fitted = mod$summary.fitted.values$mean[1:length(tmp.clap$clap.prop)],
-                #                                         dat=tmp.clap$clap.prop)
-              } # end if(spatial.maps[k] == "Clap-spatial", "Clap-abund-spatial")  
-              
-              if(spatial.maps[k] %in% c("MW-spatial", "SH-spatial", "MW.GP-spatial", "SH.GP-spatial"))    
-              {
-                print(spatial.maps[k])
-                
-                if(spatial.maps[k] == "MW-spatial") tmp.gp$out <- tmp.gp$cur.mw 
-                if(spatial.maps[k] == "SH-spatial") tmp.gp$out <- tmp.gp$cur.sh
-                if(spatial.maps[k] == "MW.GP-spatial") tmp.gp$out <- tmp.gp$gp.mw
-                if(spatial.maps[k] == "SH.GP-spatial") tmp.gp$out <- tmp.gp$gp.sh
-                
-                fitted[[spatial.maps[k]]] <- sdmTMB(
-                  out ~ 1, 
-                  data = tmp.gp,
-                  family = lognormal(),
-                  mesh = mesh,
-                  spatial = "on")
-                
-                sane <- sanity( fitted[[spatial.maps[k]]])
-                
-                if(sum(unlist(sane))<7 & (sane$hessian_ok ==F | sane$eigen_values_ok==F)) {
-                  fitted[[spatial.maps[k]]] <- sdmTMB(
-                    out ~ 1, 
-                    data = tmp.gp,
-                    family = gaussian(),
-                    mesh = mesh,
-                    spatial = "on")
-                  
-                  sane <- sanity( fitted[[spatial.maps[k]]])
-                  if(sum(unlist(sane))<7 & (sane$hessian_ok ==F | sane$eigen_values_ok==F)) {
-                    fitted[[spatial.maps[k]]] <- sdmTMB(
-                      out ~ 1, 
-                      data = tmp.gp,
-                      family = gaussian(link="log"),
-                      mesh = mesh,
-                      spatial = "on")
-                    
-                    sane <- sanity( fitted[[spatial.maps[k]]])
-                    if(sum(unlist(sane))<7) {
-                      if(sane$hessian_ok ==F | sane$eigen_values_ok==F){
-                        stop(paste0("sanity check failed for all three families attempted (", spatial.maps[k], "-", banks[i],"). I did my best, so now it's time to ask Dave."))
-                        }
-                    }
-                  }
-                }
-                # # This is the stack for estimation from the INLA model
-                # stk <- inla.stack(tag="est",data=list(y = tmp.gp$cur.mw, link=1L),
-                #                   effects=list(data.frame(a0=rep(1, nrow(tmp.gp))), s = 1:spde$n.spde),
-                #                   A = list(1, A.cf))
-                # # This is the INLA model itself
-                # mod <- inla(formula3, family=family.gp, data = inla.stack.data(stk),
-                #             control.predictor=list(A=inla.stack.A(stk),link=1L, compute=T))
-                # 
-                # fitted[[spatial.maps[k]]] <- data.frame(fitted = mod$summary.fitted.values$mean[1:length(tmp.gp$cur.mw)],
-                #                                         dat= tmp.gp$cur.mw)
-              } # end if(spatial.maps[k] %in% c("MW-spatial", "SH-spatial", "MW.GP-spatial", "SH.GP-spatial"))  
-              bbox <- st_bbox(bound.poly.surv.sf)
-              res <- 0.2
-              if(s.res[1]==25) res<-1
-              newdata <- expand.grid(X=seq(floor(bbox$xmin/1000), ceiling(bbox$xmax/1000), res), Y=seq(floor(bbox$ymin/1000), ceiling(bbox$ymax/1000), res))
-              mod.res[[spatial.maps[k]]] <- predict(fitted[[spatial.maps[k]]], newdata=newdata, type="response", se.fit=T)
-              
-              if(spatial.maps[k] %in% c("Clap-spatial") & fitted[[spatial.maps[k]]]$family[[1]]=="binomial") mod.res[[spatial.maps[k]]]$est <- mod.res[[spatial.maps[k]]]$est*100
-              mod.res[[spatial.maps[k]]]$X <-  mod.res[[spatial.maps[k]]]$X*1000
-              mod.res[[spatial.maps[k]]]$Y <-  mod.res[[spatial.maps[k]]]$Y*1000
-              # mod.res[[spatial.maps[k]]] <- 
-              #   exp(mod$summary.random$s$mean + mod$summary.fixed$mean)
-              
-              # print a message if the model didn't work:
-              if(max(mod.res[[spatial.maps[k]]]$est, na.rm=T) == "Inf") stop(paste0("Inf predictions in mod.res[[spatial.maps[k]]]. Please try a different mesh for ", banks[i], " ", spatial.maps[k], ".\nRecommend changing inla.mesh.2d max.edge argument very slightly."))
-              # Needed to make the clapper spatial work...
-              
-              # if(spatial.maps[k] == "Clap-spatial")  mod.res[[spatial.maps[k]]] <- inv.logit(mod$summary.random$s$mean + mod$summary.fixed$mean)*100
-              # 
-              #
-              #       if(spatial.maps[k] == "Clap-spatial")  mod.res[[spatial.maps[k]]][mod.res[[spatial.maps[k]]] > 100] <- 100
-            } # end for(k in 1:length(spatial.maps)) # End the loop for getting all the data needed for a bank for the spatial maps.
-          } # end if(length(spatial.maps > 0))
-        } # end the if(length(grep("run",INLA)) > 0)
-        print("finished running normal models")
-        # #mod.res[[spatial.maps[k]]]
-        
-        ############### IF I KEEP THIS IT WILL NEED TO MIRROR THE ABOVE FINAL PRODUCT!!
-        ### The user shell height bins....
-        #Now we need to get the projections if we have specified the User.SH.bins plots to be produced.
-        bin.names <- NULL # Name bin.names a NULL, if no user.SH.bins we still need this name to exist...
-        # Here I want to retain the "run.full" INLA call as I only want to enter this loop if I've asked for USER bins, or I asked to run the full model
-        # This avoids running all the models for the bins needlessly and enables INLA="run" option to produce a figure in less than 1 minute
-        if(any(plots == "user.SH.bins") || INLA == "run.full")
-        {
-          # Get the number of these calculations we need to make..
-          if(banks[i]  != "Ger")
-          {
-            num.bins <- length(survey.obj[[banks[i]]]$bin.names)
-            bin.names <- survey.obj[[banks[i]]]$bin.names
-            user.bins <- survey.obj[[banks[i]]]$user.bins
-          } # end if(banks[i]  != "Ger")
-          if(banks[i]  == "Ger")
-          {
-            num.bins <- length(spr.survey.obj$bin.names)
-            bin.names <- spr.survey.obj$bin.names
-            user.bins <- spr.survey.obj$user.bins
-          } # end if(banks[i]  == "Ger")
-          # Get the data needed....
-          
-          if(banks[i] %in% c("GBb","GBa"))
-          {
-            tmp.dat <- dplyr::full_join(surv.Live[["GBa"]][surv.Live[["GBa"]]$year == yr,],surv.Live[["GBb"]][surv.Live[["GBb"]]$year == yr,])
-          }  # end if(banks[i] %in% c("GBb","GBa"))
-          
-          if(banks[i] %in% c("Mid","Sab","Ger","BBn","BBs","Ban","BanIce","SPB","GB"))
-          {
-            tmp.dat <- surv.Live[[banks[i]]][surv.Live[[banks[i]]]$year == yr,]
-          } # end if(banks[i] %in% c("Mid","Sab","Ger","BBn","BBs","Ban","SPB","GB"))
-          
-          if(!class(fitted)=="list") fitted <- NULL
-          # Only run the models if not loading them....
-          if(length(grep("run",INLA)) > 0)
-          {
-            # Now run through each bin...
-            for(k in 1:num.bins)
-            {
-              print(bin.names[k])
-              # In the next bunch of if statements we run the INLA model and we get the figure titles sorted out.
-              # This is the stack for the INLA model
-              pick <- which(names(tmp.dat) %in% c(bin.names[k], "lon", "lat"))
-              tmp.bin <- tmp.dat[,pick] %>%
-                st_as_sf(coords=c("lon", "lat"), crs=4326) %>%
-                st_transform(st_crs(loc.sf))
-              tmp.bin <- cbind(as.data.frame(tmp.bin), st_coordinates(tmp.bin)/1000)
-              names(tmp.bin)[1] <- "out"
-              
-              x <- tryCatch(print(eval(parse(text = 'sdmTMB(
-                out ~ 1, 
-                data = tmp.bin,
-                family = nbinom1(link="log"),
-                mesh = mesh,
-                spatial = "on")'))), 
-                            error = function(e) e)
-              
-              if("error" %in% class(x)) {
-                fitted[[bin.names[k]]]  <- NULL
-                mod.res[[bin.names[k]]] <- NULL
-              } 
-              if(!"error" %in% class(x)) {
-                fitted[[bin.names[k]]] <- sdmTMB(
-                  out ~ 1, 
-                  data = tmp.bin,
-                  family = nbinom1(link="log"),
-                  mesh = mesh,
-                  spatial = "on")
-                
-                sane <- sanity(fitted[[bin.names[k]]])
-              }
-              
-              if(is.null(fitted[[bin.names[k]]]) | sum(unlist(sane))<7 & (sane$hessian_ok ==F | sane$eigen_values_ok==F)) {
-                fitted[[bin.names[k]]] <- sdmTMB(
-                  out ~ 1, 
-                  data = tmp.bin,
-                  family = poisson(link="log"),
-                  mesh = mesh,
-                  spatial = "on")
-                
-                sane <- sanity( fitted[[bin.names[k]]])
-                
-                if(sum(unlist(sane))<7 & (sane$hessian_ok ==F | sane$eigen_values_ok==F)) {
-                  x <- tryCatch(print(eval(parse(text = 'sdmTMB(
-                    out ~ 1, 
-                    data = tmp.bin,
-                    family = tweedie(link="log"),
-                    mesh = mesh,
-                    spatial = "on")'))), 
-                                error = function(e) e)
-                  
-                  if("error" %in% class(x)) {
-                    fitted[[bin.names[k]]]  <- NULL
-                    mod.res[[bin.names[k]]] <- NULL
-                  } 
-                  if(!"error" %in% class(x)) {
-                    fitted[[bin.names[k]]]  <- sdmTMB(
-                      out ~ 1, 
-                      data = tmp.bin,
-                      family = tweedie(link="log"),
-                      mesh = mesh,
-                      spatial = "on")
-                    
-                    if(sum(unlist(sane))<7) {
-                      warning(paste0("sanity check failed for all three families attempted (", bin.names[k], banks[i], "). I did my best, so now it's time to ask Dave."))
-                    }
-                    
-                  } 
-                }
-              }
-              bbox <- st_bbox(bound.poly.surv.sf)
-              res<-0.2
-              if(s.res[1]==25) res<-1
-              newdata <- expand.grid(X=seq(floor(bbox$xmin/1000), ceiling(bbox$xmax/1000), res), Y=seq(floor(bbox$ymin/1000), ceiling(bbox$ymax/1000), 0.2))
-              
-              if(!is.null(fitted[[bin.names[k]]])) {
-                mod.res[[bin.names[k]]] <- predict(fitted[[bin.names[k]]], newdata=newdata, type="response", se.fit=T)
-                mod.res[[bin.names[k]]]$X <-  mod.res[[bin.names[k]]]$X*1000
-                mod.res[[bin.names[k]]]$Y <-  mod.res[[bin.names[k]]]$Y*1000
-              }
-              
-              # stk <- inla.stack(tag="est",data=list(y = round(tmp.dat[,pick],0), link=1L),
-              #                   effects=list(a0 = rep(1, nrow(tmp.dat)), s = 1:spde$n.spde),
-              #                   A = list(1, A))
-              # # This is the INLA model itself
-              # mod <- inla(formula3, family=family1, data = inla.stack.data(stk),
-              #             control.predictor=list(A=inla.stack.A(stk),link=link, compute=TRUE))
-              # # Get the spatial field results that we need for pecjector later            
-              # mod.res[[bin.names[k]]] <- exp(mod$summary.random$s$mean + mod$summary.fixed$mean)
-              # 
-              print(k)
-            } # End for(k in 1:num.bins)
-          } #end if(length(grep("run",INLA)) > 0)
-        }# end i if(any(plots == "user.SH.bins") || length(grep("run",INLA)) > 0)
-        print("finished running user bin models")
-        
-        # Now here we can save the results of all INLA runs for each bank rather than having to run these everytime which can be rather slow
-        # Results are only saved if the option 'run.full' is chosen
-        if(INLA == 'run.full') 
-        {
-          save(mod.res,mesh,fitted,
-               file = paste(direct,"Data/Survey_data/", yr, "/Survey_summary_output/",banks[i],"/", banks[i],"_figures_res_",s.res[1],"-",s.res[2], ".RData",sep=""))
-        } # end if(save.INLA ==T) 
-        
-        #######################  FIGURES#######################  FIGURES#######################  FIGURES#######################  FIGURES ##################
-        #######################  FIGURES#######################  FIGURES#######################  FIGURES#######################  FIGURES ##################
-        # And if the results already exist we can instead just load them, return a warning message if the file we want doesn't exist yet and stop the function
-        if(INLA == 'load') 
-        {
-          # If the file doesn't exist we stop...
-          if(file.exists(paste(direct,"Data/Survey_data/", yr, "/Survey_summary_output/",banks[i],"/", banks[i],"_figures_res_",s.res[1],"-",s.res[2], ".RData",sep="")) ==F)
-          {
-            stop(paste("Hello",as.character(Sys.info()["user"]),"You wanted to load the INLA results from the file... ", 
-                       paste(direct,"Data/Survey_data/", yr, "/Survey_summary_output/",banks[i],"/", banks[i],"_figures_res_",s.res[1],"-",s.res[2], ".RData",sep=""), 
-                       "which sadly doesn't exist, make it exist and I'll giver a try again for you. Cheers", 
-                       as.character(Sys.info()["nodename"])))
-          } # end if(file.exists(paste...
-          #s.maps <- spatial.maps # Make sure I don't overwrite which map I'm making....
-          load(file = paste(direct,"Data/Survey_data/", yr, "/Survey_summary_output/",banks[i],"/",banks[i],"_figures_res_",s.res[1],"-",s.res[2], ".RData",sep=""))
-          #spatial.maps <- s.maps
-        } # end if(INLA == 'load') 
-        
-        ####################### Spatial Maps####################### Spatial Maps####################### Spatial Maps####################### Spatial Maps
-        ####################### Spatial Maps####################### Spatial Maps####################### Spatial Maps####################### Spatial Maps
-        # This plots the spatial maps requested, need this m loop so we can plot only the figures requested for spatial plots (needed to avoid plotting
-        # everything when you want the seedboxes plotted).
-        if(length(spatial.maps) > 0 || any(plots %in% "user.SH.bins")) # first only run this section if we want a spatial map (this excludes the seedbox spatail maps (at the end of function)
-        {
-          # if we have user SH bins we need to plot those...
-          if(any(plots %in% "user.SH.bins") ==T) 
-          {
-            n.maps <- length(spatial.maps) + num.bins # This will ensure we plot all spatial maps and user SH maps.
-            maps.to.make <- c(spatial.maps,bin.names) # This will ensure we plot all spatial maps and user SH maps.
-          } # end if(any(plots %in% "user.SH.bins") ==T) 
-          
-          # If we don't have user SH bins then this...
-          if(any(plots %in% "user.SH.bins") ==F) 
-          {
-            n.maps <- length(spatial.maps) # This will plot only the spatial maps since we didn't ask for user SH maps.
-            maps.to.make <- spatial.maps
-          } # end if(any(plots %in% "user.SH.bins") ==F) 
-
-          # Now let's start off by making our base map, if we want to make this work for inshore then we'd need to figure out how to deal with the sfa piece
-          # encountering some issues with pecjector, so using tryCatch to determine if it's going to work, and if not, I add a 0.001 buffer.
-          x <- tryCatch(print(eval(parse(text = 'pecjector(area = banks[i],
-                         plot = F,
-                         repo = direct_fns, 
-                         c_sys = st_crs(loc.sf)$epsg, 
-                         quiet=T)'))), 
-                        error = function(e) e)
-          
-          if("error" %in% class(x)) {
-            p <- pecjector(area = banks[i], buffer=0.0001,
-                           plot = F,
-                           repo = direct_fns, 
-                           c_sys = st_crs(loc.sf)$epsg, 
-                           quiet=T,
-                           add_layer = list(eez = 'eez', 
-                                            sfa = 'offshore', 
-                                            bathy = bathy, 
-                                            scale.bar= scale.bar)) +
-              theme(panel.grid=element_blank(), 
-                    axis.ticks=element_line(),
-                    legend.position = 'right',
-                    legend.direction = 'vertical',
-                    legend.justification = 'left',
-                    legend.key.size = unit(.5,"line")) #+
-            #coord_sf(expand=F)
-          } 
-          if(!"error" %in% class(x)) {
-            p <- pecjector(area = banks[i], 
-                           plot = F,
-                           repo = direct_fns, 
-                           c_sys = st_crs(loc.sf)$epsg, 
-                           quiet=T,
-                           add_layer = list(eez = 'eez', 
-                                            sfa = 'offshore', 
-                                            bathy = bathy, 
-                                            scale.bar= scale.bar)) +
-              theme(panel.grid=element_blank(), 
-                    axis.ticks=element_line(),
-                    legend.position = 'right',
-                    legend.direction = 'vertical',
-                    legend.justification = 'left',
-                    legend.key.size = unit(.5,"line")) #+
-            #coord_sf(expand=F)
-          } 
-          # # manually adjust the bathy lines
-          # p$layers[[2]]$aes_params$colour <- "blue"
-          # p$layers[[2]]$aes_params$alpha <- 0.25
-          # 
-          
-         # Initialize a counter...
-          count = 0
-          
-          # Make the maps...
-          for(m in 1:n.maps)
-          {
-            if(maps.to.make[m]  %in% c("PR-spatial", "Rec-spatial", "FR-spatial")) 
-            {
-              base.lvls=c(0,1,5,10,50,100,500,1000,2000,5000,10000,20000,50000,100000)
-              cols <- c(rev(viridis::plasma(length(base.lvls[base.lvls < 2000]),alpha=0.7,begin=0.6,end=1)),
-                        rev(viridis::plasma(length(base.lvls[base.lvls > 1000])-1,alpha=0.8,begin=0.1,end=0.5)))
-              # Now set up the figure titles, different title depending on the spatial map here.
-              if(maps.to.make[m]  == "FR-spatial")
-              {
-                fig.title <- substitute(bold(paste("Fully recruited scallops (" ,"">=a, " mm " , bank,"-",year,")",sep="")),
-                                        list(a=as.character(CS),year=as.character(yr),bank=banks[i]))
-                if(banks[i] == "GB") fig.title <- substitute(bold(paste("Fully recruited scallops (" ,"">=a, " mm " , bank,"-Spr-",year,")",sep="")),
-                                                             list(a=as.character(CS),year=as.character(yr),bank=banks[i]))
-              } # end if(maps.to.make[m]  == "FR-spatial")
-              if(maps.to.make[m]  == "Rec-spatial")
-              {
-                fig.title <- substitute(bold(paste("Recruit scallops (",b- a, " mm " , bank,"-",year,")",sep="")),
-                                        list(a=as.character(CS-1),b=as.character(RS),year=as.character(yr),bank=banks[i]))
-                if(banks[i] == "GB") fig.title <- substitute(bold(paste("Recruit scallops (",b- a, " mm " , bank,"-Spr-",year,")",sep="")),
-                                                             list(a=as.character(CS-1),b=as.character(RS),year=as.character(yr),bank=banks[i]))
-              } # end if(maps.to.make[m]  == "Rec-spatial")
-              if(maps.to.make[m]  == "PR-spatial")
-              {
-                
-                fig.title <- substitute(bold(paste("Pre-recruit scallops (" ,""<b, " mm " , bank,"-",year,")",sep="")),
-                                        list(b=as.character(RS),year=as.character(yr),bank=banks[i]))
-                if(banks[i] == "GB") fig.title <- substitute(bold(paste("Pre-recruit scallops (" ,""<b, " mm " , bank,"-Spr-",year,")",sep="")),
-                                                             list(b=as.character(RS),year=as.character(yr),bank=banks[i]))
-              }# end if(maps.to.make[m]  == "PR-spatial")
-              # And the legend title
-              leg.title <- N.tow.lab
-            } # end if(maps.to.make[m]  %in% c("PR-spatial", "Rec-spatial", "FR-spatial") 
-            
-            if(maps.to.make[m]  %in% c("CF-spatial"))   
-            {
-              base.lvls <- c(0,5,8,10,12,14,16,18,max(c(20,ceiling(max(mod.res[[maps.to.make[m]]]$est)))))
-              cols <- rev(viridis::inferno(length(base.lvls)-1,alpha=0.7,begin=0.35,end=1))
-              # Get the levels correct add extra levels to this to get a better resolution if we have levels > 18
-              if(median(mod.res[[maps.to.make[m]]]$est, na.rm=T) > 18) 
-              {
-                byextra <- pretty(max(base.lvls[-length(base.lvls)]):round(max(mod.res[[maps.to.make[m]]]$est, na.rm=T)), n = 3)
-                extra.lvls <- byextra[-1]
-                # extra.lvls <- c(max(base.lvls[-length(base.lvls)]) + byextra, 
-                #                 max(base.lvls[-length(base.lvls)]) + byextra*2,  
-                #                 ceiling(max(mod.res[[maps.to.make[m]]])))
-                extra.cols <- viridis::inferno(length(extra.lvls) + 1 ,alpha=0.7,begin=0.35,end=0.05)[-1]
-                base.lvls <- c(base.lvls[-length(base.lvls)], extra.lvls)
-                cols <- c(cols, extra.cols[-length(extra.cols)])
-              }
-              
-              fig.title <- substitute(bold(paste("Condition factor (", bank,"-",year,")",sep="")),
-                                      list(year=as.character(yr),bank=banks[i]))
-              if(banks[i] == "GB") fig.title <- substitute(bold(paste("Condition factor (", bank,"-Spr-",year,")",sep="")),
-                                                           list(year=as.character(yr),bank=banks[i]))
-              leg.title <- cf.lab
-              
-            } # end if(maps.to.make[m]  %in% c("CF-spatial")   
-            
-            # Now for the meat count
-            if(maps.to.make[m]  %in% c("MC-spatial"))
-            {
-             
-               # The color ramps for MC
-              base.lvls <- c(seq(0,50,5),60,80,100,200)
-              cols <- viridis::viridis(length(base.lvls)-1,alpha=0.7,begin=0,end=1)
-              # Get the levels correct            
-              
-              # Now set up the figure titles
-              fig.title <- substitute(bold(paste("Meat count (" ,"">=m, " mm " , bank,"-",year,")",sep="")),
-                                      list(m=as.character(CS),year=as.character(yr),bank=banks[i]))
-              if(banks[i] == "GB") fig.title <- substitute(bold(paste("Meat count (" ,"">=m, " mm " , bank,"-Spr-",year,")",sep="")),
-                                                           list(m=as.character(CS),year=as.character(yr),bank=banks[i]))
-              leg.title <- mc.lab
-            } # end if(maps.to.make[m]  %in% c("MC-spatial")
-            
-            # Finally the Clappers
-            if(maps.to.make[m]  %in% c("Clap-spatial"))
-            {
-              # The color ramp for Clapper proportion
-              base.lvls=c(0,5,10,15,20,50,100)
-              cols <- rev(viridis::plasma(length(base.lvls)-1,alpha=0.7))
-              # Get the levels correct      
-              
-              # And get the labels for the figures...
-              fig.title <- substitute(bold(paste("Clappers (% dead, ", bank,"-",year,")",sep="")),
-                                      list(c=as.character(RS),bank=banks[i],year=as.character(yr)))
-              if(banks[i] == "GB") clap.dis.title <- substitute(bold(paste("Clappers (% dead, ", bank,"-Spr-",year,")",sep="")),
-                                                                list(c=as.character(RS),bank=banks[i],year=as.character(yr)))
-              leg.title <- "% Dead"
-            } # end if(maps.to.make[m]  %in% c("Clap-spatial")
-            
-            if(maps.to.make[m]  %in% c("Clap-abund-spatial"))
-            {
-              base.lvls=c(0,1,5,10,50,100,500,1000,2000,5000,10000,20000,50000,100000)
-              cols <- rev(viridis::plasma(length(base.lvls)-1,alpha=0.7))
-              fig.title <- substitute(bold(paste("Total clapper abundance (", bank,"-",year,")",sep="")),
-                                      list(b=as.character(RS),year=as.character(yr),bank=banks[i]))
-              if(banks[i] == "GB") fig.title <- substitute(bold(paste("Total clapper abundance (" , bank,"-Spr-",year,")",sep="")),
-                                                           list(b=as.character(RS),year=as.character(yr),bank=banks[i]))
-              
-              leg.title <- "Number"
-            } # end if(maps.to.make[m]  %in% c("Clap-spatial")
-            
-            if(maps.to.make[m]  %in% c("MW-spatial"))   
-            {
-              base.lvls <- c(0,2,4,6,8,10,12,14,16,18,20,30,50,100)
-              cols <- rev(viridis::inferno(length(base.lvls)-1,alpha=0.7,begin=0.35,end=1))
-              
-              fig.title <- substitute(bold(paste("Meat Weight (", bank,"-",year,")",sep="")),
-                                      list(year=as.character(yr),bank=banks[i]))
-              if(banks[i] == "GB") fig.title <- substitute(bold(paste("Meat Weight (", bank,"-Spr-",year,")",sep="")),
-                                                           list(year=as.character(yr),bank=banks[i]))
-              leg.title <- "Meat Weight (g)"
-              
-            } # end if(maps.to.make[m]  %in% c("MW-spatial")  
-            
-            if(maps.to.make[m]  %in% c("SH-spatial"))   
-            {
-              base.lvls <- c(0,50,70,80,90,100,110,120,150,200)
-              cols <- rev(viridis::inferno(length(base.lvls)-1,alpha=0.7,begin=0.35,end=1))
-              # Get the levels correct            
-              fig.title <- substitute(bold(paste("Shell Height (", bank,"-",year,")",sep="")),
-                                      list(year=as.character(yr),bank=banks[i]))
-              if(banks[i] == "GB") fig.title <- substitute(bold(paste("Shell Height (", bank,"-Spr-",year,")",sep="")),
-                                                           list(year=as.character(yr),bank=banks[i]))
-              leg.title <- "Shell Height (mm)"
-              
-            } # end if(maps.to.make[m]  %in% c("SH-spatial")  
-            
-            
-            if(maps.to.make[m]  %in% c("SH.GP-spatial"))   
-            {
-              base.lvls <- c(0,0.05,0.1,0.2,0.3,0.5,0.75,1,2,10)
-              cols <- rev(viridis::inferno(length(base.lvls)-1,alpha=0.7,begin=0.35,end=1))
-              # Figure title     
-              fig.title <- substitute(bold(paste("Growth Potential SH  (", bank,"-",year,")",sep="")),
-                                      list(year=as.character(yr),bank=banks[i]))
-              if(banks[i] == "GB") fig.title <- substitute(bold(paste("Growth Potential SH (", bank,"-Spr-",year,")",sep="")),
-                                                           list(year=as.character(yr),bank=banks[i]))
-              leg.title <- "Growth Potential (SH)"
-              
-            } # end if(maps.to.make[m]  %in% c("SH.GP-spatial")  
-            
-            if(maps.to.make[m]  %in% c("MW.GP-spatial"))   
-            {
-              base.lvls <- c(0,0.05,0.1,0.2,0.3,0.5,0.75,1,2,10)
-              cols <- rev(viridis::inferno(length(base.lvls)-1,alpha=0.7,begin=0.35,end=1))
-              fig.title <- substitute(bold(paste("Growth Potential MW  (", bank,"-",year,")",sep="")),
-                                      list(year=as.character(yr),bank=banks[i]))
-              if(banks[i] == "GB") fig.title <- substitute(bold(paste("Growth Potential MW (", bank,"-Spr-",year,")",sep="")),
-                                                           list(year=as.character(yr),bank=banks[i]))
-              leg.title <- "Growth Potential (MW)"
-              
-            } # end if(maps.to.make[m]  %in% c("SH.GP-spatial")  
-            
-            # Now for the user specified SH bins, if they exist...
-            if(maps.to.make[m]  %in% bin.names) 
-            {
-              base.lvls=c(0,1,5,10,50,100,500,1000,2000,5000,10000,20000,50000,1e6)
-              cols <- c(rev(viridis::plasma(length(base.lvls[base.lvls < 2000]),alpha=0.7,begin=0.6,end=1)),
-                        rev(viridis::plasma(length(base.lvls[base.lvls > 1000])-1,alpha=0.8,begin=0.1,end=0.5)))
-              
-              if(length(grep("bm",maps.to.make[m])) > 0) # if we are looking at biomass figures...
-              {
-                base.lvls= c(0,0.005,0.01,0.05,0.1,0.5,1,2,5,10,20,50,1000)
-                cols <- c(rev(viridis::magma(length(base.lvls[base.lvls < 1]),alpha=0.7,begin=0.6,end=1)),
-                          rev(viridis::magma(length(base.lvls[base.lvls > 0.5])-1,alpha=0.8,begin=0.1,end=0.5)))
-              } # end if(length(grep("bm",maps.to.make[m])) > 0) 
-              
-              # Now set up the figure titles, different title depending on the spatial map here.
-              count = count + 1
-              
-              if(count > num.bins/2) count = 1 # This resets the counter to start over for the Biomass plots.
-              # Now I can get a nice name for the figure
-              if(count == 1) fig.title.start <- paste("Scallops 0-",user.bins[count]-1," mm (",sep="")
-              if(count > 1 && count < num.bins/2) fig.title.start <- paste("Scallops ", user.bins[count-1] ,"-" , user.bins[count]-1," mm (",sep="")
-              if(count == num.bins/2) fig.title.start <- paste("Scallops", user.bins[count-1],"+ mm (",sep="")
-              
-              fig.title <- substitute(bold(paste(fts, bank,"-",year,")",sep="")),
-                                      list(a=as.character(CS),year=as.character(yr),bank=banks[i],fts = fig.title.start))
-              if(banks[i] == "GB") fig.title <- substitute(bold(paste(fts, bank,"-Spr-",year,")",sep="")),
-                                                           list(a=as.character(CS),year=as.character(yr),bank=banks[i],fts = fig.title.start))
-              leg.title <- N.tow.lab # Add a title for the legend.
-              if(length(grep("bm",maps.to.make[m])) >0) leg.title <- B.tow.lab # If it is biomass then the legend needs the biomass title.
-            } #end if(maps.to.make[m]  %in% bin.names) 
-            
-            # Don't add the titles?
-            if(add.title == T)  p <- p + ggtitle(fig.title) + theme(plot.title = element_text(face = "bold",size=20, hjust=0.5))
-            
-            ######## Produce the figure######## Produce the figure######## Produce the figure######## Produce the figure
-            ######## Produce the figure######## Produce the figure######## Produce the figure######## Produce the figure
-            # Do we want to save the figure to a file or just output to the screen?  
-            if(fig == "png") png(paste(plot.dir,maps.to.make[m],".png",sep=""),units="in",width = 11,height = 8.5,res=420,bg = "transparent")
-            if(fig == "pdf") pdf(paste(plot.dir,maps.to.make[m],".pdf",sep=""),width = 11,height = 8.5,bg = "transparent")
-            if(fig == "screen") windows(11,8.5)
-
-            if(exists("poly_to_add")){
-              if(maps.to.make[m] %in% c("MW.GP-spatial","MW-spatial","CF-spatial","MC-spatial")){
-                if(!banks[i] == "Ger") bound.poly.surv.sf <- st_difference(bound.poly.surv.sf, poly_to_add)
-              }
-              
-              if((banks[i] == "GBa" & !maps.to.make[m] %in% c("MW.GP-spatial","MW-spatial","CF-spatial","MC-spatial"))|
-                 !banks[i]=="GBa"){
-                if(!st_geometry(bound.poly.surv.sf) == st_geometry(st_union(bound.poly.surv.sf, poly_to_add))){
-                  if(!banks[i] == "Ger") bound.poly.surv.sf <- st_union(bound.poly.surv.sf, poly_to_add)
-                }
-              }
-              rm(poly_to_add)
-            }
-           
-            # if(is.null(mod.res[[maps.to.make[m]]]) & file.exists(paste0(direct,"Data/Survey_data/",yr,"/Survey_summary_output/",banks[i],"/",maps.to.make[m],".Rdata"))){
-            #   load(paste0(direct,"Data/Survey_data/",yr,"/Survey_summary_output/",banks[i],"/",maps.to.make[m],".Rdata"))
-            # }
-            #
-            
-            # Here we add our layer to the object above.  This is going to become a list so we can save it and modify it outside Figures.
-            if(!is.null(mod.res[[maps.to.make[m]]])){
-              if(banks[i] %in% c("GBa", "GBb")) {
-                p2 <- pecjector(gg.obj = p, 
-                                area = banks[i],
-                                legend=T,
-                                plot=F,
-                                repo = direct_fns, 
-                                c_sys = st_crs(loc.sf)$epsg,
-                                add_inla= list(field = mod.res[[maps.to.make[m]]],
-                                               mesh = mesh,
-                                               dims = s.res,
-                                               clip = bound.poly.surv.sf,
-                                               scale = list(scale = "discrete",
-                                                            breaks = base.lvls,
-                                                            palette = cols,
-                                                            lims = c(floor(min(mod.res[[maps.to.make[m]]]$est)), ceiling(max(mod.res[[maps.to.make[m]]]$est))),
-                                                            #leg.name=leg.title,
-                                                            alpha=0.75))) +
-                  geom_sf(data=bound.poly.surv.sf, colour="black", fill=NA) + coord_sf(expand=F)
-              }
-              if(!banks[i] %in% c("GBa", "GBb")) {
-                p2 <- pecjector(gg.obj = p, 
-                                area = banks[i],
-                                legend=T,
-                                plot=F,
-                                repo = direct_fns, 
-                                c_sys = st_crs(loc.sf)$epsg,
-                                add_inla= list(field = mod.res[[maps.to.make[m]]],
-                                               mesh = mesh,
-                                               dims=s.res,
-                                               clip = bound.poly.surv.sf,
-                                               scale = list(scale = "discrete",
-                                                            breaks = base.lvls,
-                                                            palette = cols,
-                                                            #leg.name=leg.title,
-                                                            alpha=0.75))) +
-                  geom_sf(data=bound.poly.surv.sf, colour="black", fill=NA) + coord_sf(expand=F)
-              }
-            }
-            if(is.null(mod.res[[maps.to.make[m]]])){
-              p2 <- pecjector(gg.obj = p, 
-                              area = banks[i],
-                              legend=T,
-                              plot=F,
-                              repo = direct_fns, 
-                              c_sys = st_crs(loc.sf)$epsg) +
-                geom_sf(data=bound.poly.surv.sf, colour="black", fill=NA) + coord_sf(expand=F)
-            }
-                
-        
-           #plot(mesh)
-           
-            ################ ENd produce the figure################ ENd produce the figure################ ENd produce the figure
-            ################ ENd produce the figure################ ENd produce the figure################ ENd produce the figure
-            
-            
-            ############  Add the points and the legend to the figure############  Add the points and the legend to the figure
-            ############  Add the points and the legend to the figure############  Add the points and the legend to the figure
-            ############  Add the points and the legend to the figure############  Add the points and the legend to the figure
-            # Add the regular survey tows, note this if statement is used to NOT add the following code to these plots...
-     
-            if(maps.to.make[m] %in% c("PR-spatial", "Rec-spatial", "FR-spatial",bin.names, "SH-spatial", "SH.GP-spatial","Clap-spatial", "Clap-abund-spatial") | 
-               maps.to.make[m] %in% c("MW.GP-spatial","MW-spatial","CF-spatial","MC-spatial") & banks[i] %in% c("Mid", "GB"))
-            {
-             surv <- st_as_sf(surv.Live[[banks[i]]],coords = c('lon','lat'),crs = 4326,remove=F) %>% 
-                dplyr::filter(year == yr & state == 'live')
-              surv <- st_transform(surv,crs = st_crs(loc.sf)$epsg)
-              surv$`Tow type` <- paste0('regular (n = ',length(surv$random[surv$random==1]),")")
-              if(banks[i] != 'Ger') surv$`Tow type`[surv$random != 1] <- paste0('exploratory (n = ',length(surv$random[surv$random!=1]),")")
-              if(banks[i] == 'Ger') surv$`Tow type`[!surv$random %in% c(1,3)] <- paste0('exploratory (n = ',length(surv$random[!surv$random %in% c(1,3)]),")")
-              if(banks[i] == 'Ger') surv$`Tow type`[surv$random == 3] <- paste0('repeated (n = ',length(surv$random[surv$random==3]),")")
-              if(banks[i] == 'GB') {
-                surv$`Tow type`[surv$random == 3] <- paste0('regular (n = ',length(surv$random[surv$random==3]),")")
-                surv$`Tow type`[surv$random == 2] <- paste0('exploratory (n = ',length(surv$random[surv$random==2]),")")
-              }
-              # Get the shapes for symbols we want, this should do what we want for all cases we've ever experienced...
-              if(length(unique(surv$`Tow type`)) ==1) shp <- 21
-              if(length(unique(surv$`Tow type`)) ==2) shp <- c(17,21)
-              if(length(unique(surv$`Tow type`)) ==3) shp <- c(17,21,15)
-              if(banks[i] == "Ger" & length(shp) == 2) shp <- c(21,15)
-              
-              # Make the plot
-              p3 <- p2 + geom_sf(data=surv,aes(shape=`Tow type`),size=2) + scale_shape_manual(values = shp) + coord_sf(expand=F) +
-                theme(legend.key = element_rect(fill=NA))
-            }
-
-            if(maps.to.make[m] %in% c("MW.GP-spatial","MW-spatial","CF-spatial","MC-spatial") & !banks[i] %in% c("Mid", "GB"))
-            {
-              #detailed_tows <- unique(mw[[banks[i]]][mw[[banks[i]]]$year==yr,]$tow)
-              surv <- st_as_sf(unique(mw[[banks[i]]][mw[[banks[i]]]$year==yr,c("lon", "lat")]),coords = c('lon','lat'),crs = 4326)
-              surv <- st_transform(surv,crs = st_crs(loc.sf)$epsg)
-              surv$`Tow type` <- paste0('detailed (n = ',nrow(surv),")")
-              p3 <- p2 + geom_sf(data=surv,aes(shape=`Tow type`),size=2) + scale_shape_manual(values = 21) + coord_sf(expand=F) +
-                theme(legend.key = element_rect(fill=NA))
-            }
-            
-            ## NEXT UP FIGURE OUT THE SEEDBOXES!
-            
-            # Finally add seedboxes as appropriate
-            if(length(sb[,1]) > 0) 
-            {
-              sb[,c("X", "Y")] <- apply(sb[,c("X", "Y")], 2, function(x) as.numeric(x))
-              sbs <- as.PolySet(sb, projection = "LL")
-              if(!"SID" %in% names(sbs)) sbs$SID <- 1
-              sb.sf <- pbs_2_sf(sbs, lon="X", lat="Y")
-              sb.sf <- st_transform(sb.sf,crs = st_crs(loc.sf)$epsg)
-              p3 <- p3 + geom_sf(data= sb.sf,fill=NA,lwd=1) + coord_sf(expand=F)
-            }
-            
-            # Now print the figure
-            print(p3 + guides(fill=guide_legend(order=2), shape=guide_legend(order=1)))
-       
-            if(save.gg == T) save(p3,file = paste0(direct,"Data/Survey_data/",yr,"/Survey_summary_output/",banks[i],"/",maps.to.make[m],".Rdata"))
-            if(fig != "screen") dev.off()
-            
-          } # end for(m in 1:n.maps)  
-        }# end if(length(spatial.maps) > 0) 
-        
-      }   # end if(length(spatial.maps > 0) || any(plots %in% "user.SH.bins"))
+#       if((length(spatial.maps > 0)
+#           || any(plots %in% "user.SH.bins"))) 
+#       {
+#         mod.res <- NULL # This will contain the model results for the spatial figures
+#         # Set up the resolution for the spatial plots, low is relatively fast, high is quite slow
+#         if(length(s.res) == 2) s.res <- s.res
+#         if(any(s.res == "high")) s.res <- c(250,250)
+#         if(any(s.res == "low")) s.res <- c(25,25)
+#         
+#         #
+#         # This section only needs run if we are running the INLA models
+#         if(length(grep("run",INLA)) > 0)
+#         {
+#           # This is how the mesh and A matrix are constructed
+#           # Build the mesh, for our purposes I'm hopeful this should do the trick, should cover our entire survey area.
+#           cat("ALERT!  I'm building the mesh for",banks[i], "if this hangs here please try using a different offset for this bank.. \n")
+#           #
+#           # Guidelines for meshes from Zuur, I expect the range for the process in these areas to be around 5 km (i.e. size of a bed.)
+#           # Using 10 km makes a mesh that seems to lead to weird behaviour so be warned!!
+#           range <- 5 * 1000 ; max.edge <- range/5
+#           #if(banks[i] == "Ger") range <- 7.5 * 1000 ; max.edge <- range/5
+#           if(banks[i] == "Ban") range <- 15 * 1000 ; max.edge <- range/5
+#           
+#           if(!banks[i] %in% c("GB","Ger", "Sab")) {
+#             mesh <- sdmTMB::make_mesh(data = as.data.frame(st_coordinates(loc.sf))/1000, 
+#                                        xy_cols = c("X", "Y"), 
+#                                        fmesher_func = fmesher::fm_mesh_2d_inla,
+#                                        cutoff = 0.5, # minimum triangle edge length
+#                                        max.edge = c(5, 5), # inner and outer max triangle lengths
+#                                        offset = c(5, 5)) # inner and outer border widths)
+#           }
+#           if(banks[i] %in% c("Ger")) {
+#               shpf_map <- st_read(paste0(gis.repo, "/survey_boundaries/Ger_east.shp")) %>%
+#                 st_transform(32619)
+#               xmin_ger <- data.frame(x=rep(as.numeric(st_bbox(shpf_map)$xmin),2), 
+#                                      y=c(as.numeric(st_bbox(shpf_map)$ymin), as.numeric(st_bbox(shpf_map)$ymax)))
+#               xmin_ger <- st_as_sf(xmin_ger, coords=c("x", "y"), crs=32619) %>% group_by(1) %>% dplyr::summarize(do_union=F) %>% st_cast("MULTILINESTRING")
+#               shpf_map <- lwgeom::st_split(shpf_map, xmin_ger) %>% 
+#                 st_collection_extract("POLYGON") %>%
+#                 mutate(ID = 1:length(ID)) %>%
+#                 filter(ID==1)
+#             bound.poly.surv.sf <- shpf_map
+#             st_geometry(shpf_map) <- st_geometry(shpf_map)/1000
+#             mesh <- sdmTMB::make_mesh(data = as.data.frame(st_coordinates(loc.sf))/1000, 
+#                                      xy_cols = c("X", "Y"), 
+#                                      fmesher_func = fmesher::fm_mesh_2d_inla,
+#                                      boundary = fmesher::fm_as_segm(shpf_map),
+#                                      cutoff = 0.5, # minimum triangle edge length
+#                                      max.edge = c(5, 5), # inner and outer max triangle lengths
+#                                      offset = c(5, 5)) # inner and outer border widths)
+#           }
+#           if(banks[i] %in% c("GB")) {
+#             bound <- st_transform(bound.poly.surv.sf, 32619)
+#             st_geometry(bound) <- st_geometry(bound)/1000
+#             mesh <- sdmTMB::make_mesh(data = as.data.frame(st_coordinates(loc.sf))/1000, 
+#                                       xy_cols = c("X", "Y"), 
+#                                       fmesher_func = fmesher::fm_mesh_2d_inla,
+#                                       boundary = fmesher::fm_as_segm(bound),
+#                                       cutoff = 0.5, # minimum triangle edge length
+#                                       max.edge = c(5, 5), # inner and outer max triangle lengths
+#                                       offset = c(5, 5)) # inner and outer border widths)
+#           }
+#           if(banks[i] %in% c("Sab")) {
+#             bound <- st_buffer(st_transform(bound.poly.surv.sf, 32620),dist = 1000)
+#             st_geometry(bound) <- st_geometry(bound)/1000
+#             mesh <- sdmTMB::make_mesh(data = as.data.frame(st_coordinates(loc.sf))/1000, 
+#                                        xy_cols = c("X", "Y"), 
+#                                        fmesher_func = fmesher::fm_mesh_2d_inla,
+#                                        boundary = fmesher::fm_as_segm(bound),
+#                                        cutoff = 0.5, # minimum triangle edge length
+#                                        max.edge = c(5, 5), # inner and outer max triangle lengths
+#                                        offset = c(5, 5)) # inner and outer border widths)
+#           }
+#           #mesh <- mesh2$mesh
+#           # # Will this work for them all I wonder? Max edge should be around 1/5 of the range according to Zuur
+#           # mesh <- inla.mesh.2d(loc, boundary= fmesher::fm_as_segm(bound.poly.surv.sp), max.edge=c(1,5)*max.edge, cutoff=max.edge)
+#           # if(banks[i] %in% c("GBa","GBb","BBn","GB","Ger")) mesh$crs <- raster::crs(st_crs(32619)[[2]])
+#           # if(banks[i] %in% c("Mid","Sab","BBs")) mesh$crs <- raster::crs(st_crs(32620)[[2]])
+#           # if(banks[i] %in% c("Ban","BanIce","SPB")) mesh$crs <- raster::crs(st_crs(32621)[[2]])
+#           plot(mesh) # For testing I want to plot this to see it and ensure it isn't crazy for the moment...
+#           #if(!banks[i] %in% c("GB", "Ban", "BanIce", "Sab")) mesh <- inla.mesh.2d(loc, boundary= fmesher::fm_as_segm(bound.poly.surv.sp), max.edge=c(1,5)*max.edge, cutoff=max.edge/1.5)
+#           #if(banks[i] == "GB") mesh <- inla.mesh.2d(loc, boundary=bound.buff, max.edge=c(0.04))
+#           #if(banks[i] == "Sab") mesh <- inla.mesh.2d(loc, boundary=bound.buff, max.edge=c(0.05))
+#           #if(banks[i] %in% c("Ban", "BanIce")) mesh <- inla.mesh.2d(loc, boundary=bound.buff, max.edge=c(0.075))
+#           windows(11,11) ; plot(mesh) ;  plot(bound.poly.surv.sp,add=T,lwd=2)
+#           cat("Mesh successful, woot woot!!")
+#           # Now make the A matrix
+#           #
+#           
+#           # A <- inla.spde.make.A(mesh, loc)
+#           # if(banks[i] %in% c("GBa", "GBb", "GB")) A.cf <- inla.spde.make.A(mesh,loc.cf)
+#           # if(!banks[i] %in% c("GBa", "GBb", "GB")) A.cf <- A
+#           # 
+#           # # We can just make the one spde object for all of these as well.
+#           # spde <- inla.spde2.pcmatern(mesh,    
+#           #                             prior.sigma=c(2,0.5), # The probabiliy (second number) that the marginal standard deviation (first number) is larger than the first number
+#           #                             prior.range=c(range,0.5)) # The Meidan range and the probability that the range is less than this..
+#           # # Because of the generally thin spacing on GB we need to decrease the spatial correlation distance and allow for more spatial variability in the 
+#           # # data, so I have changed the priors...  Revised by DK August 2018, not fully incorporated into the Spring Survey summary presentation
+#           # # previous prior.range was c(1,0.5) (July 2018 spring survey summary used this value)
+#           # if(banks[i] %in% c("GB", "Sab"))
+#           # {
+#           #   spde <- inla.spde2.pcmatern(mesh,    
+#           #                               prior.sigma=c(4,0.75), # The probabiliy that the marginal standard deviation (first number) is larger than second number
+#           #                               prior.range=c(range,0.5)) # The Meidan range and the probability that the range is less than this..
+#           # }
+#           # 
+#           ## All of our abundance spatial plots are counts
+#           family1 = "poisson"
+#           family1.cf <- "gaussian" # For CF, MC,MW, and SH they are more normal so go with a gaussian.
+#           family.clap <- "beta" # I haven't found a good family for the clapper data, for the moment the poisson does a decent job as long
+#           # as we don't have very high clapper values (i.e. near 100%), it can get weird there, but I can't find a better likelihood yet...
+#           # I tried a beta and it wants to really smooth the surface far too much unfortunately, might work if we had higher clapper values, but when
+#           # low it just basically sets everything down toward 0.
+#           family.gp <- "lognormal" # This could use some more thought....
+#           
+#           # # but I need to truncate the predicted values that are > 100 to be 100 which is BS...
+#           # # As soon as you make a spatial model make your own intercept.  Here is
+#           # a0 <- 1 # intercept
+#           # # Mostly just using stock priors, again fine for our purposes for the moment.
+#           # #pcprec <- list(prior='pc.prec', param=c(0.5, 0.5))
+#           # # Add an index to the data
+#           # # The spatial model, simple model with a intercept (overall bank average) with the spde spatial component
+#           # # basically the random deviations for each piece of the mesh.
+#           # formula3 <- y ~ 0 + a0 + f(s, model=spde)
+#           
+#           # if we have maps to be made and we aren't simply loading in the INLA results we need to run this bit.
+#           if(length(spatial.maps) > 0)
+#           {
+#             # Get the data needed....
+#             if(banks[i] %in% c("GBb", "GBa", spat.name)) 
+#             {
+#               tmp.dat <- dplyr::full_join(surv.Live[["GBa"]][surv.Live[["GBa"]]$year == yr,],surv.Live[["GBb"]][surv.Live[["GBb"]]$year == yr,])
+#               tmp.cf <- tmp.dat
+#               tmp.clap <- dplyr::full_join(surv.Clap[["GBa"]][surv.Clap[["GBa"]]$year == yr,],surv.Clap[["GBb"]][surv.Clap[["GBb"]]$year == yr,])
+#               tmp.gp <- dplyr::full_join(pot.grow[["GBa"]][pot.grow[["GBa"]]$year == yr,], pot.grow[["GBb"]][pot.grow[["GBb"]]$year == yr,])
+#               tmp.gp <- dplyr::left_join(tmp.dat[,c("tow", "lon", "lat")], tmp.gp)
+#             }  # end if(banks[i] %in% c("GBb","GBa")) 
+#             
+#             if(banks[i] %in% c("Mid","Sab","Ger","BBn","BBs","Ban","BanIce","SPB","GB")) 
+#             {  
+#               tmp.dat <- surv.Live[[banks[i]]][surv.Live[[banks[i]]]$year == yr,]
+#               tmp.cf <-  CF.current[[banks[i]]][CF.current[[banks[i]]]$year == yr,]
+#               tmp.clap <- surv.Clap[[banks[i]]][surv.Clap[[banks[i]]]$year == yr,]
+#               if(!banks[i] == "BanIce") tmp.gp <- pot.grow[[banks[i]]][pot.grow[[banks[i]]]$year == yr,]
+#               if(banks[i]=="GB") tmp.gp <- na.omit(pot.grow[[banks[i]]][pot.grow[[banks[i]]]$year == yr,])
+#             } # end if(banks[i] %in% c("Mid","Sab","Ger","BBn","BBs","Ban","BanIce","SPB","GB")) 
+#             tmp.dat <- add_utm_columns(tmp.dat, c("lon", "lat"), utm_crs=st_crs(loc.sf))
+#             tmp.cf <- add_utm_columns(tmp.cf, c("lon", "lat"), utm_crs=st_crs(loc.sf))
+#             tmp.clap <- add_utm_columns(tmp.clap, c("lon", "lat"), utm_crs=st_crs(loc.sf))
+#             tmp.gp <- dplyr::left_join(tmp.dat[,c("tow", "X","Y")], tmp.gp)
+#             
+#             if(banks[i] %in% c("Mid", "GB")) {
+#               tmp.cf <- tmp.dat
+#             }
+#             
+#             # Now loop through each spatial map we want to make.
+#             fitted <- NULL
+#             for(k in 1:length(spatial.maps))
+#             {
+#               # In the next bunch of if statements we run the INLA model and we get the figure titles sorted out.
+#               if(spatial.maps[k] %in% c("PR-spatial", "Rec-spatial", "FR-spatial"))    
+#               {
+#                 if(spatial.maps[k] == "PR-spatial") tmp.dat$out <- tmp.dat$pre
+#                 if(spatial.maps[k] == "Rec-spatial") tmp.dat$out <- tmp.dat$rec
+#                 if(spatial.maps[k] == "FR-spatial") tmp.dat$out <- tmp.dat$com
+#                 
+#                 # the model using sdmTMB
+#                 print(spatial.maps[k])
+#                 
+#                  fitted[[spatial.maps[k]]] <- sdmTMB(
+#                   out ~ 1, 
+#                   data = tmp.dat,
+#                   family = poisson(link="log"),
+#                   mesh = mesh,
+#                   spatial = "on")
+#                 
+#                 sane <- sanity( fitted[[spatial.maps[k]]])
+#                 
+#                 if(sum(unlist(sane))<7) {
+#                    fitted[[spatial.maps[k]]] <- sdmTMB(
+#                      out ~ 1, 
+#                      data = tmp.dat,
+#                      family = tweedie(link="log"),
+#                      mesh = mesh,
+#                      spatial = "on")
+#                    
+#                    sane <- sanity(fitted[[spatial.maps[k]]])
+#                    
+#                    if(sum(unlist(sane))<7) {
+#                      fitted[[spatial.maps[k]]] <- sdmTMB(
+#                        out ~ 1, 
+#                        data = tmp.dat,
+#                        family = nbinom1(link="log"),
+#                        mesh = mesh,
+#                        spatial = "on")
+#                      
+#                      sane <- sanity( fitted[[spatial.maps[k]]])
+#                      
+#                     if(sum(unlist(sane))<7) {stop(paste0("sanity check failed for all three families attempted (", spatial.maps[k], "-", banks[i],"). I did my best, so now it's time to ask Dave."))}
+#                   }
+#                 }
+#                 
+#                 # # This is the stack for estimation from the INLA model
+#                 # stk <- inla.stack(tag="est",data=list(y = round(tmp.dat$pre,0), link=1L),
+#                 #                   effects=list(data.frame(a0=rep(1, nrow(tmp.dat))), s = 1:spde$n.spde),
+#                 #                   A = list(1, A))
+#                 # # This is the INLA model itself
+#                 # mod <- inla(formula3, family=family1, data = inla.stack.data(stk),
+#                 #             control.predictor=list(A=inla.stack.A(stk),link=1L, compute=T))
+#                 # 
+#                 # fitted[[spatial.maps[k]]] <- data.frame(fitted = mod$summary.fitted.values$mean[1:length(tmp.dat$pre)],
+#                 #                                         dat=tmp.dat$pre)
+#               } # end if(spatial.maps[k] %in% c("PR-spatial", "Rec-spatial", "FR-spatial"))   
+#               
+#              if(spatial.maps[k] %in% c("CF-spatial", "MC-spatial"))       
+#               {
+#                 print(spatial.maps[k])
+#                
+#                if(spatial.maps[k] == "CF-spatial") tmp.cf$out <- tmp.cf$CF 
+#                if(spatial.maps[k] == "MC-spatial") tmp.cf$out <- tmp.cf$meat.count 
+#                
+#                 fitted[[spatial.maps[k]]] <- sdmTMB(
+#                   out ~ 1, 
+#                   data = tmp.cf,
+#                   family = gaussian(),
+#                   mesh = mesh,
+#                   spatial = "on")
+#                 
+#                 sane <- sanity( fitted[[spatial.maps[k]]])
+#                 
+#                 if(sum(unlist(sane))<7) {
+#                    fitted[[spatial.maps[k]]] <- sdmTMB(
+#                     out ~ 1, 
+#                     data = tmp.cf,
+#                     family = gaussian(link="log"),
+#                     mesh = mesh,
+#                     spatial = "on")
+#                   
+#                   sane <- sanity( fitted[[spatial.maps[k]]])
+#                   if(sum(unlist(sane))<7 & (sane$hessian_ok ==F | sane$eigen_values_ok==F)) {
+#                     
+#                     # Try a diff mesh
+#                     if(banks[i] == "GB" & yr==2026) {
+#                       mesh2 <- sdmTMB::make_mesh(data = as.data.frame(st_coordinates(loc.sf))/1000, 
+#                                                 xy_cols = c("X", "Y"), 
+#                                                 fmesher_func = fmesher::fm_mesh_2d_inla,
+#                                                 boundary = fmesher::fm_as_segm(bound),
+#                                                 cutoff = 1.5, # minimum triangle edge length
+#                                                 max.edge = c(5, 5), # inner and outer max triangle lengths
+#                                                 offset = c(5, 5)) # inner and outer border widths)
+#                       
+#                       fitted[[spatial.maps[k]]] <- sdmTMB(
+#                         out ~ 1, 
+#                         data = tmp.cf,
+#                         family = gaussian(),
+#                         mesh = mesh2,
+#                         spatial = "on")
+#                       
+#                       sane <- sanity( fitted[[spatial.maps[k]]])
+#                       if(sum(unlist(sane))<7 & (sane$hessian_ok ==F | sane$eigen_values_ok==F)) {
+#                         stop(paste0("sanity check failed for all three families attempted (", spatial.maps[k], "-", banks[i],"). I did my best, so now it's time to ask Dave."))}
+#                     }
+#                     
+#                   }
+#                 }
+#                 # # This is the stack for the INLA model
+#                 # stk <- inla.stack(tag="est",data=list(y = tmp.cf$CF, link=1L),
+#                 #                   effects=list(a0 = rep(1, nrow(tmp.cf)), s = 1:spde$n.spde),
+#                 #                   A = list(1, A.cf))
+#                 # # This is the INLA model itself
+#                 # mod <- inla(formula3, family=family1.cf, data = inla.stack.data(stk),
+#                 #             control.predictor=list(A=inla.stack.A(stk),link=link, compute=TRUE))
+#                 # fitted[[spatial.maps[k]]] <- data.frame(fitted = mod$summary.fitted.values$mean[1:length(tmp.cf$CF)],
+#                 #                                         dat=tmp.cf$CF)
+#               }# end if(spatial.maps[k] %in% c("CF-spatial", "MC-spatial"))  
+#               # THis seems to be making sense...
+#               
+#               if(spatial.maps[k] %in% c("Clap-spatial", "Clap-abund-spatial"))        
+#               {
+#                 if(spatial.maps[k] =="Clap-spatial") {
+#                   
+#                   print('Clap-spatial')
+#                   
+#                     fitted[[spatial.maps[k]]] <- sdmTMB(
+#                     clap.prop/100 ~ 1, 
+#                     data = tmp.clap,
+#                     family = binomial(link="logit"),
+#                     weights = tmp.clap$tot,
+#                     mesh = mesh,
+#                     spatial = "on")
+#                   
+#                   sane <- sanity( fitted[[spatial.maps[k]]])
+#                   
+#                   if(sum(unlist(sane))<7) {
+#                     fitted[[spatial.maps[k]]] <- sdmTMB(
+#                       clap.prop ~ 1, 
+#                       data = tmp.clap,
+#                       family = poisson(link="log"),
+#                       mesh = mesh,
+#                       spatial = "on")
+#                     
+#                     sane <- sanity(fitted[[spatial.maps[k]]])
+#                     
+#                     if(sum(unlist(sane))<7) {
+#                       fitted[[spatial.maps[k]]] <- sdmTMB(
+#                         clap.prop ~ 1, 
+#                         data = tmp.clap,
+#                         family = nbinom1(link="log"),
+#                         mesh = mesh,
+#                         spatial = "on")
+#                       
+#                       sane <- sanity(fitted[[spatial.maps[k]]])
+#                       
+#                       if(sum(unlist(sane))<7 & (sane$hessian_ok ==F | sane$eigen_values_ok==F)) {stop(paste0("sanity check failed for all three families attempted (Clap-spatial, ", banks[i],"). I did my best, so now it's time to ask Dave."))}
+#                     }
+#                   }
+#                 }
+#                 
+#                 if(spatial.maps[k] =="Clap-abund-spatial") {
+#                   
+#                   print('Clap-abund-spatial')
+#                   
+#                   fitted[[spatial.maps[k]]] <- sdmTMB(
+#                     tot ~ 1, 
+#                     data = tmp.clap,
+#                     family = poisson(link="log"),
+#                     mesh = mesh,
+#                     spatial = "on")
+#                   
+#                   sane <- sanity( fitted[[spatial.maps[k]]])
+#                   
+#                   if(sum(unlist(sane))<7) {
+#                     fitted[[spatial.maps[k]]] <- sdmTMB(
+#                       tot ~ 1, 
+#                       data = tmp.clap,
+#                       family = tweedie(link="log"),
+#                       mesh = mesh,
+#                       spatial = "on")
+#                     
+#                     sane <- sanity(fitted[[spatial.maps[k]]])
+#                     
+#                     if(sum(unlist(sane))<7) {
+#                       fitted[[spatial.maps[k]]] <- sdmTMB(
+#                         tot ~ 1, 
+#                         data = tmp.clap,
+#                         family = nbinom1(link="log"),
+#                         mesh = mesh,
+#                         spatial = "on")
+#                       
+#                       sane <- sanity( fitted[[spatial.maps[k]]])
+#                       
+#                       if(sum(unlist(sane))<7 & (sane$hessian_ok ==F | sane$eigen_values_ok==F)) {stop(paste0("sanity check failed for all three families attempted (Clap-abund-spatial, ", banks[i],"). I did my best, so now it's time to ask Dave."))}
+#                     }
+#                   }
+#                 }
+#                 
+#                 # # Beta transform
+#                 # tmp.clap$clap.prop <- beta.transform(tmp.clap$clap.prop/100)
+#                 # # This is the stack for the INLA model
+#                 # stk <- inla.stack(tag="est",data=list(y = tmp.clap$clap.prop, link=1L),
+#                 #                   effects=list(a0 = rep(1, nrow(tmp.clap)), s = 1:spde$n.spde),
+#                 #                   A = list(1, A))
+#                 # # This is the INLA model itself
+#                 # mod <- inla(formula3, family=family.clap, data = inla.stack.data(stk),
+#                 #             control.predictor=list(A=inla.stack.A(stk),link=link, compute=TRUE))
+#                 # 
+#                 # fitted[[spatial.maps[k]]] <- data.frame(fitted = mod$summary.fitted.values$mean[1:length(tmp.clap$clap.prop)],
+#                 #                                         dat=tmp.clap$clap.prop)
+#               } # end if(spatial.maps[k] == "Clap-spatial", "Clap-abund-spatial")  
+#               
+#               if(spatial.maps[k] %in% c("MW-spatial", "SH-spatial", "MW.GP-spatial", "SH.GP-spatial"))    
+#               {
+#                 print(spatial.maps[k])
+#                 
+#                 if(spatial.maps[k] == "MW-spatial") tmp.gp$out <- tmp.gp$cur.mw 
+#                 if(spatial.maps[k] == "SH-spatial") tmp.gp$out <- tmp.gp$cur.sh
+#                 if(spatial.maps[k] == "MW.GP-spatial") tmp.gp$out <- tmp.gp$gp.mw
+#                 if(spatial.maps[k] == "SH.GP-spatial") tmp.gp$out <- tmp.gp$gp.sh
+#                 
+#                 fitted[[spatial.maps[k]]] <- sdmTMB(
+#                   out ~ 1, 
+#                   data = tmp.gp,
+#                   family = lognormal(),
+#                   mesh = mesh,
+#                   spatial = "on")
+#                 
+#                 sane <- sanity( fitted[[spatial.maps[k]]])
+#                 
+#                 if(sum(unlist(sane))<7 & (sane$hessian_ok ==F | sane$eigen_values_ok==F)) {
+#                   fitted[[spatial.maps[k]]] <- sdmTMB(
+#                     out ~ 1, 
+#                     data = tmp.gp,
+#                     family = gaussian(),
+#                     mesh = mesh,
+#                     spatial = "on")
+#                   
+#                   sane <- sanity( fitted[[spatial.maps[k]]])
+#                   if(sum(unlist(sane))<7 & (sane$hessian_ok ==F | sane$eigen_values_ok==F)) {
+#                     fitted[[spatial.maps[k]]] <- sdmTMB(
+#                       out ~ 1, 
+#                       data = tmp.gp,
+#                       family = gaussian(link="log"),
+#                       mesh = mesh,
+#                       spatial = "on")
+#                     
+#                     sane <- sanity( fitted[[spatial.maps[k]]])
+#                     if(sum(unlist(sane))<7) {
+#                       if(sane$hessian_ok ==F | sane$eigen_values_ok==F){
+#                         stop(paste0("sanity check failed for all three families attempted (", spatial.maps[k], "-", banks[i],"). I did my best, so now it's time to ask Dave."))
+#                         }
+#                     }
+#                   }
+#                 }
+#                 # # This is the stack for estimation from the INLA model
+#                 # stk <- inla.stack(tag="est",data=list(y = tmp.gp$cur.mw, link=1L),
+#                 #                   effects=list(data.frame(a0=rep(1, nrow(tmp.gp))), s = 1:spde$n.spde),
+#                 #                   A = list(1, A.cf))
+#                 # # This is the INLA model itself
+#                 # mod <- inla(formula3, family=family.gp, data = inla.stack.data(stk),
+#                 #             control.predictor=list(A=inla.stack.A(stk),link=1L, compute=T))
+#                 # 
+#                 # fitted[[spatial.maps[k]]] <- data.frame(fitted = mod$summary.fitted.values$mean[1:length(tmp.gp$cur.mw)],
+#                 #                                         dat= tmp.gp$cur.mw)
+#               } # end if(spatial.maps[k] %in% c("MW-spatial", "SH-spatial", "MW.GP-spatial", "SH.GP-spatial"))  
+#               bbox <- st_bbox(bound.poly.surv.sf)
+#               res <- 0.2
+#               if(s.res[1]==25) res<-1
+#               newdata <- expand.grid(X=seq(floor(bbox$xmin/1000), ceiling(bbox$xmax/1000), res), Y=seq(floor(bbox$ymin/1000), ceiling(bbox$ymax/1000), res))
+#               mod.res[[spatial.maps[k]]] <- predict(fitted[[spatial.maps[k]]], newdata=newdata, type="response", se.fit=T)
+#               
+#               if(spatial.maps[k] %in% c("Clap-spatial") & fitted[[spatial.maps[k]]]$family[[1]]=="binomial") mod.res[[spatial.maps[k]]]$est <- mod.res[[spatial.maps[k]]]$est*100
+#               mod.res[[spatial.maps[k]]]$X <-  mod.res[[spatial.maps[k]]]$X*1000
+#               mod.res[[spatial.maps[k]]]$Y <-  mod.res[[spatial.maps[k]]]$Y*1000
+#               # mod.res[[spatial.maps[k]]] <- 
+#               #   exp(mod$summary.random$s$mean + mod$summary.fixed$mean)
+#               
+#               # print a message if the model didn't work:
+#               if(max(mod.res[[spatial.maps[k]]]$est, na.rm=T) == "Inf") stop(paste0("Inf predictions in mod.res[[spatial.maps[k]]]. Please try a different mesh for ", banks[i], " ", spatial.maps[k], ".\nRecommend changing inla.mesh.2d max.edge argument very slightly."))
+#               # Needed to make the clapper spatial work...
+#               
+#               # if(spatial.maps[k] == "Clap-spatial")  mod.res[[spatial.maps[k]]] <- inv.logit(mod$summary.random$s$mean + mod$summary.fixed$mean)*100
+#               # 
+#               #
+#               #       if(spatial.maps[k] == "Clap-spatial")  mod.res[[spatial.maps[k]]][mod.res[[spatial.maps[k]]] > 100] <- 100
+#             } # end for(k in 1:length(spatial.maps)) # End the loop for getting all the data needed for a bank for the spatial maps.
+#           } # end if(length(spatial.maps > 0))
+#         } # end the if(length(grep("run",INLA)) > 0)
+#         print("finished running normal models")
+#         # #mod.res[[spatial.maps[k]]]
+#         
+#         ############### IF I KEEP THIS IT WILL NEED TO MIRROR THE ABOVE FINAL PRODUCT!!
+#         ### The user shell height bins....
+#         #Now we need to get the projections if we have specified the User.SH.bins plots to be produced.
+#         bin.names <- NULL # Name bin.names a NULL, if no user.SH.bins we still need this name to exist...
+#         # Here I want to retain the "run.full" INLA call as I only want to enter this loop if I've asked for USER bins, or I asked to run the full model
+#         # This avoids running all the models for the bins needlessly and enables INLA="run" option to produce a figure in less than 1 minute
+#         
+#         # Get the data needed....
+# if(any(INLA == "run.full")){
+#   if(banks[i] %in% c("GBb","GBa", spat.name))
+#           {
+#             tmp.dat <- dplyr::full_join(surv.Live[["GBa"]][surv.Live[["GBa"]]$year == yr,],surv.Live[["GBb"]][surv.Live[["GBb"]]$year == yr,])
+#           }  # end if(banks[i] %in% c("GBb","GBa"))
+#           
+#           if(banks[i] %in% c("Mid","Sab","Ger","BBn","BBs","Ban","BanIce","SPB","GB"))
+#           {
+#             tmp.dat <- surv.Live[[banks[i]]][surv.Live[[banks[i]]]$year == yr,]
+#           } # end if(banks[i] %in% c("Mid","Sab","Ger","BBn","BBs","Ban","SPB","GB"))
+#           
+#           if(!class(fitted)=="list") fitted <- NULL
+#           # Only run the models if not loading them....
+#           if(length(grep("run",INLA)) > 0)
+#           {
+#             # Now run through each bin...
+#             for(k in 1:num.bins)
+#             {
+#               print(bin.names[k])
+#               # In the next bunch of if statements we run the INLA model and we get the figure titles sorted out.
+#               # This is the stack for the INLA model
+#               pick <- which(names(tmp.dat) %in% c(bin.names[k], "lon", "lat"))
+#               tmp.bin <- tmp.dat[,pick] %>%
+#                 st_as_sf(coords=c("lon", "lat"), crs=4326) %>%
+#                 st_transform(st_crs(loc.sf))
+#               tmp.bin <- cbind(as.data.frame(tmp.bin), st_coordinates(tmp.bin)/1000)
+#               names(tmp.bin)[1] <- "out"
+#               
+#               x <- tryCatch(print(eval(parse(text = 'sdmTMB(
+#                 out ~ 1, 
+#                 data = tmp.bin,
+#                 family = nbinom1(link="log"),
+#                 mesh = mesh,
+#                 spatial = "on")'))), 
+#                             error = function(e) e)
+#               
+#               if("error" %in% class(x)) {
+#                 fitted[[bin.names[k]]]  <- NULL
+#                 mod.res[[bin.names[k]]] <- NULL
+#               } 
+#               if(!"error" %in% class(x)) {
+#                 fitted[[bin.names[k]]] <- sdmTMB(
+#                   out ~ 1, 
+#                   data = tmp.bin,
+#                   family = nbinom1(link="log"),
+#                   mesh = mesh,
+#                   spatial = "on")
+#                 
+#                 sane <- sanity(fitted[[bin.names[k]]])
+#               }
+#               
+#               if(is.null(fitted[[bin.names[k]]]) | sum(unlist(sane))<7 & (sane$hessian_ok ==F | sane$eigen_values_ok==F)) {
+#                 fitted[[bin.names[k]]] <- sdmTMB(
+#                   out ~ 1, 
+#                   data = tmp.bin,
+#                   family = poisson(link="log"),
+#                   mesh = mesh,
+#                   spatial = "on")
+#                 
+#                 sane <- sanity( fitted[[bin.names[k]]])
+#                 
+#                 if(sum(unlist(sane))<7 & (sane$hessian_ok ==F | sane$eigen_values_ok==F)) {
+#                   x <- tryCatch(print(eval(parse(text = 'sdmTMB(
+#                     out ~ 1, 
+#                     data = tmp.bin,
+#                     family = tweedie(link="log"),
+#                     mesh = mesh,
+#                     spatial = "on")'))), 
+#                                 error = function(e) e)
+#                   
+#                   if("error" %in% class(x)) {
+#                     fitted[[bin.names[k]]]  <- NULL
+#                     mod.res[[bin.names[k]]] <- NULL
+#                   } 
+#                   if(!"error" %in% class(x)) {
+#                     fitted[[bin.names[k]]]  <- sdmTMB(
+#                       out ~ 1, 
+#                       data = tmp.bin,
+#                       family = tweedie(link="log"),
+#                       mesh = mesh,
+#                       spatial = "on")
+#                     
+#                     if(sum(unlist(sane))<7) {
+#                       warning(paste0("sanity check failed for all three families attempted (", bin.names[k], banks[i], "). I did my best, so now it's time to ask Dave."))
+#                     }
+#                     
+#                   } 
+#                 }
+#               }
+#               bbox <- st_bbox(bound.poly.surv.sf)
+#               res<-0.2
+#               if(s.res[1]==25) res<-1
+#               newdata <- expand.grid(X=seq(floor(bbox$xmin/1000), ceiling(bbox$xmax/1000), res), Y=seq(floor(bbox$ymin/1000), ceiling(bbox$ymax/1000), 0.2))
+#               
+#               if(!is.null(fitted[[bin.names[k]]])) {
+#                 mod.res[[bin.names[k]]] <- predict(fitted[[bin.names[k]]], newdata=newdata, type="response", se.fit=T)
+#                 mod.res[[bin.names[k]]]$X <-  mod.res[[bin.names[k]]]$X*1000
+#                 mod.res[[bin.names[k]]]$Y <-  mod.res[[bin.names[k]]]$Y*1000
+#               }
+#               
+#               # stk <- inla.stack(tag="est",data=list(y = round(tmp.dat[,pick],0), link=1L),
+#               #                   effects=list(a0 = rep(1, nrow(tmp.dat)), s = 1:spde$n.spde),
+#               #                   A = list(1, A))
+#               # # This is the INLA model itself
+#               # mod <- inla(formula3, family=family1, data = inla.stack.data(stk),
+#               #             control.predictor=list(A=inla.stack.A(stk),link=link, compute=TRUE))
+#               # # Get the spatial field results that we need for pecjector later            
+#               # mod.res[[bin.names[k]]] <- exp(mod$summary.random$s$mean + mod$summary.fixed$mean)
+#               # 
+#               print(k)
+#             } # End for(k in 1:num.bins)
+#           } #end if(length(grep("run",INLA)) > 0)
+#         }# end i if(any(plots == "user.SH.bins") || length(grep("run",INLA)) > 0)
+#         print("finished running user bin models")
+#         
+#         # Now here we can save the results of all INLA runs for each bank rather than having to run these everytime which can be rather slow
+#         # Results are only saved if the option 'run.full' is chosen
+#         if(INLA == 'run.full') 
+#         {
+#           save(mod.res,mesh,fitted,
+#                file = paste(direct,"Data/Survey_data/", yr, "/Survey_summary_output/",banks[i],"/", banks[i],"_figures_res_",s.res[1],"-",s.res[2], ".RData",sep=""))
+#         } # end if(save.INLA ==T) 
+#         
+#         #######################  FIGURES#######################  FIGURES#######################  FIGURES#######################  FIGURES ##################
+#         #######################  FIGURES#######################  FIGURES#######################  FIGURES#######################  FIGURES ##################
+#         # And if the results already exist we can instead just load them, return a warning message if the file we want doesn't exist yet and stop the function
+#         if(INLA == 'load') 
+#         {
+#           # If the file doesn't exist we stop...
+#           if(file.exists(paste(direct,"Data/Survey_data/", yr, "/Survey_summary_output/",banks[i],"/", banks[i],"_figures_res_",s.res[1],"-",s.res[2], ".RData",sep="")) ==F)
+#           {
+#             stop(paste("Hello",as.character(Sys.info()["user"]),"You wanted to load the INLA results from the file... ", 
+#                        paste(direct,"Data/Survey_data/", yr, "/Survey_summary_output/",banks[i],"/", banks[i],"_figures_res_",s.res[1],"-",s.res[2], ".RData",sep=""), 
+#                        "which sadly doesn't exist, make it exist and I'll giver a try again for you. Cheers", 
+#                        as.character(Sys.info()["nodename"])))
+#           } # end if(file.exists(paste...
+#           #s.maps <- spatial.maps # Make sure I don't overwrite which map I'm making....
+#           load(file = paste(direct,"Data/Survey_data/", yr, "/Survey_summary_output/",banks[i],"/",banks[i],"_figures_res_",s.res[1],"-",s.res[2], ".RData",sep=""))
+#           #spatial.maps <- s.maps
+#         } # end if(INLA == 'load') 
+#         
+#         ####################### Spatial Maps####################### Spatial Maps####################### Spatial Maps####################### Spatial Maps
+#         ####################### Spatial Maps####################### Spatial Maps####################### Spatial Maps####################### Spatial Maps
+#         # This plots the spatial maps requested, need this m loop so we can plot only the figures requested for spatial plots (needed to avoid plotting
+#         # everything when you want the seedboxes plotted).
+#         if(length(spatial.maps) > 0 || any(plots %in% "user.SH.bins")) # first only run this section if we want a spatial map (this excludes the seedbox spatail maps (at the end of function)
+#         {
+#           # if we have user SH bins we need to plot those...
+#           if(any(plots %in% "user.SH.bins") ==T) 
+#           {
+#             n.maps <- length(spatial.maps) + num.bins # This will ensure we plot all spatial maps and user SH maps.
+#             maps.to.make <- c(spatial.maps,bin.names) # This will ensure we plot all spatial maps and user SH maps.
+#           } # end if(any(plots %in% "user.SH.bins") ==T) 
+#           
+#           # If we don't have user SH bins then this...
+#           if(any(plots %in% "user.SH.bins") ==F) 
+#           {
+#             n.maps <- length(spatial.maps) # This will plot only the spatial maps since we didn't ask for user SH maps.
+#             maps.to.make <- spatial.maps
+#           } # end if(any(plots %in% "user.SH.bins") ==F) 
+#           
+#           # Now let's start off by making our base map, if we want to make this work for inshore then we'd need to figure out how to deal with the sfa piece
+#           # encountering some issues with pecjector, so using tryCatch to determine if it's going to work, and if not, I add a 0.001 buffer.
+#           x <- tryCatch(print(eval(parse(text = 'pecjector(area = banks[i],
+#                          plot = F,
+#                          repo = direct_fns, 
+#                          c_sys = st_crs(loc.sf)$epsg, 
+#                          quiet=T)'))), 
+#                         error = function(e) e)
+#           
+#           if("error" %in% class(x) & !banks[i] %in% spat.name) {
+#             p <- pecjector(area = banks[i], buffer=0.0001,
+#                            plot = F,
+#                            repo = direct_fns, 
+#                            c_sys = st_crs(loc.sf)$epsg, 
+#                            quiet=T,
+#                            add_layer = list(eez = 'eez', 
+#                                             sfa = 'offshore', 
+#                                             bathy = bathy, 
+#                                             scale.bar= scale.bar)) +
+#               theme(panel.grid=element_blank(), 
+#                     axis.ticks=element_line(),
+#                     legend.position = 'right',
+#                     legend.direction = 'vertical',
+#                     legend.justification = 'left',
+#                     legend.key.size = unit(.5,"line")) #+
+#             #coord_sf(expand=F)
+#           } 
+#           if(!"error" %in% class(x)) {
+#             p <- pecjector(area = banks[i], 
+#                            plot = F,
+#                            repo = direct_fns, 
+#                            c_sys = st_crs(loc.sf)$epsg, 
+#                            quiet=T,
+#                            add_layer = list(eez = 'eez', 
+#                                             sfa = 'offshore', 
+#                                             bathy = bathy, 
+#                                             scale.bar= scale.bar)) +
+#               theme(panel.grid=element_blank(), 
+#                     axis.ticks=element_line(),
+#                     legend.position = 'right',
+#                     legend.direction = 'vertical',
+#                     legend.justification = 'left',
+#                     legend.key.size = unit(.5,"line")) #+
+#             #coord_sf(expand=F)
+#           } 
+#           
+#           if(banks[i] %in% spat.name){
+#             p <- pecjector(area = "GBa", 
+#                            plot = F,
+#                            repo = direct_fns, 
+#                            c_sys = st_crs(loc.sf)$epsg, 
+#                            quiet=T,
+#                            add_layer = list(eez = 'eez', 
+#                                             sfa = 'offshore', 
+#                                             bathy = bathy, 
+#                                             scale.bar= scale.bar)) +
+#               theme(panel.grid=element_blank(), 
+#                     axis.ticks=element_line(),
+#                     legend.position = 'right',
+#                     legend.direction = 'vertical',
+#                     legend.justification = 'left',
+#                     legend.key.size = unit(.5,"line")) #+
+#           }
+#           # # manually adjust the bathy lines
+#           # p$layers[[2]]$aes_params$colour <- "blue"
+#           # p$layers[[2]]$aes_params$alpha <- 0.25
+#           # 
+#           
+#          # Initialize a counter...
+#           count = 0
+#           
+#           # Make the maps...
+#           for(m in 1:n.maps)
+#           {
+#             if(maps.to.make[m]  %in% c("PR-spatial", "Rec-spatial", "FR-spatial")) 
+#             {
+#               base.lvls=c(0,1,5,10,50,100,500,1000,2000,5000,10000,20000,50000,100000)
+#               cols <- c(rev(viridis::plasma(length(base.lvls[base.lvls < 2000]),alpha=0.7,begin=0.6,end=1)),
+#                         rev(viridis::plasma(length(base.lvls[base.lvls > 1000])-1,alpha=0.8,begin=0.1,end=0.5)))
+#               # Now set up the figure titles, different title depending on the spatial map here.
+#               if(maps.to.make[m]  == "FR-spatial")
+#               {
+#                 fig.title <- substitute(bold(paste("Fully recruited scallops (" ,"">=a, " mm " , bank,"-",year,")",sep="")),
+#                                         list(a=as.character(CS),year=as.character(yr),bank=banks[i]))
+#                 if(banks[i] == "GB") fig.title <- substitute(bold(paste("Fully recruited scallops (" ,"">=a, " mm " , bank,"-Spr-",year,")",sep="")),
+#                                                              list(a=as.character(CS),year=as.character(yr),bank=banks[i]))
+#               } # end if(maps.to.make[m]  == "FR-spatial")
+#               if(maps.to.make[m]  == "Rec-spatial")
+#               {
+#                 fig.title <- substitute(bold(paste("Recruit scallops (",b- a, " mm " , bank,"-",year,")",sep="")),
+#                                         list(a=as.character(CS-1),b=as.character(RS),year=as.character(yr),bank=banks[i]))
+#                 if(banks[i] == "GB") fig.title <- substitute(bold(paste("Recruit scallops (",b- a, " mm " , bank,"-Spr-",year,")",sep="")),
+#                                                              list(a=as.character(CS-1),b=as.character(RS),year=as.character(yr),bank=banks[i]))
+#               } # end if(maps.to.make[m]  == "Rec-spatial")
+#               if(maps.to.make[m]  == "PR-spatial")
+#               {
+#                 
+#                 fig.title <- substitute(bold(paste("Pre-recruit scallops (" ,""<b, " mm " , bank,"-",year,")",sep="")),
+#                                         list(b=as.character(RS),year=as.character(yr),bank=banks[i]))
+#                 if(banks[i] == "GB") fig.title <- substitute(bold(paste("Pre-recruit scallops (" ,""<b, " mm " , bank,"-Spr-",year,")",sep="")),
+#                                                              list(b=as.character(RS),year=as.character(yr),bank=banks[i]))
+#               }# end if(maps.to.make[m]  == "PR-spatial")
+#               # And the legend title
+#               leg.title <- N.tow.lab
+#             } # end if(maps.to.make[m]  %in% c("PR-spatial", "Rec-spatial", "FR-spatial") 
+#             
+#             if(maps.to.make[m]  %in% c("CF-spatial"))   
+#             {
+#               base.lvls <- c(0,5,8,10,12,14,16,18,max(c(20,ceiling(max(mod.res[[maps.to.make[m]]]$est)))))
+#               cols <- rev(viridis::inferno(length(base.lvls)-1,alpha=0.7,begin=0.35,end=1))
+#               # Get the levels correct add extra levels to this to get a better resolution if we have levels > 18
+#               if(median(mod.res[[maps.to.make[m]]]$est, na.rm=T) > 18) 
+#               {
+#                 byextra <- pretty(max(base.lvls[-length(base.lvls)]):round(max(mod.res[[maps.to.make[m]]]$est, na.rm=T)), n = 3)
+#                 extra.lvls <- byextra[-1]
+#                 # extra.lvls <- c(max(base.lvls[-length(base.lvls)]) + byextra, 
+#                 #                 max(base.lvls[-length(base.lvls)]) + byextra*2,  
+#                 #                 ceiling(max(mod.res[[maps.to.make[m]]])))
+#                 extra.cols <- viridis::inferno(length(extra.lvls) + 1 ,alpha=0.7,begin=0.35,end=0.05)[-1]
+#                 base.lvls <- c(base.lvls[-length(base.lvls)], extra.lvls)
+#                 cols <- c(cols, extra.cols[-length(extra.cols)])
+#               }
+#               
+#               fig.title <- substitute(bold(paste("Condition factor (", bank,"-",year,")",sep="")),
+#                                       list(year=as.character(yr),bank=banks[i]))
+#               if(banks[i] == "GB") fig.title <- substitute(bold(paste("Condition factor (", bank,"-Spr-",year,")",sep="")),
+#                                                            list(year=as.character(yr),bank=banks[i]))
+#               leg.title <- cf.lab
+#               
+#             } # end if(maps.to.make[m]  %in% c("CF-spatial")   
+#             
+#             # Now for the meat count
+#             if(maps.to.make[m]  %in% c("MC-spatial"))
+#             {
+#              
+#                # The color ramps for MC
+#               base.lvls <- c(seq(0,50,5),60,80,100,200)
+#               cols <- viridis::viridis(length(base.lvls)-1,alpha=0.7,begin=0,end=1)
+#               # Get the levels correct            
+#               
+#               # Now set up the figure titles
+#               fig.title <- substitute(bold(paste("Meat count (" ,"">=m, " mm " , bank,"-",year,")",sep="")),
+#                                       list(m=as.character(CS),year=as.character(yr),bank=banks[i]))
+#               if(banks[i] == "GB") fig.title <- substitute(bold(paste("Meat count (" ,"">=m, " mm " , bank,"-Spr-",year,")",sep="")),
+#                                                            list(m=as.character(CS),year=as.character(yr),bank=banks[i]))
+#               leg.title <- mc.lab
+#             } # end if(maps.to.make[m]  %in% c("MC-spatial")
+#             
+#             # Finally the Clappers
+#             if(maps.to.make[m]  %in% c("Clap-spatial"))
+#             {
+#               # The color ramp for Clapper proportion
+#               base.lvls=c(0,5,10,15,20,50,100)
+#               cols <- rev(viridis::plasma(length(base.lvls)-1,alpha=0.7))
+#               # Get the levels correct      
+#               
+#               # And get the labels for the figures...
+#               fig.title <- substitute(bold(paste("Clappers (% dead, ", bank,"-",year,")",sep="")),
+#                                       list(c=as.character(RS),bank=banks[i],year=as.character(yr)))
+#               if(banks[i] == "GB") clap.dis.title <- substitute(bold(paste("Clappers (% dead, ", bank,"-Spr-",year,")",sep="")),
+#                                                                 list(c=as.character(RS),bank=banks[i],year=as.character(yr)))
+#               leg.title <- "% Dead"
+#             } # end if(maps.to.make[m]  %in% c("Clap-spatial")
+#             
+#             if(maps.to.make[m]  %in% c("Clap-abund-spatial"))
+#             {
+#               base.lvls=c(0,1,5,10,50,100,500,1000,2000,5000,10000,20000,50000,100000)
+#               cols <- rev(viridis::plasma(length(base.lvls)-1,alpha=0.7))
+#               fig.title <- substitute(bold(paste("Total clapper abundance (", bank,"-",year,")",sep="")),
+#                                       list(b=as.character(RS),year=as.character(yr),bank=banks[i]))
+#               if(banks[i] == "GB") fig.title <- substitute(bold(paste("Total clapper abundance (" , bank,"-Spr-",year,")",sep="")),
+#                                                            list(b=as.character(RS),year=as.character(yr),bank=banks[i]))
+#               
+#               leg.title <- "Number"
+#             } # end if(maps.to.make[m]  %in% c("Clap-spatial")
+#             
+#             if(maps.to.make[m]  %in% c("MW-spatial"))   
+#             {
+#               base.lvls <- c(0,2,4,6,8,10,12,14,16,18,20,30,50,100)
+#               cols <- rev(viridis::inferno(length(base.lvls)-1,alpha=0.7,begin=0.35,end=1))
+#               
+#               fig.title <- substitute(bold(paste("Meat Weight (", bank,"-",year,")",sep="")),
+#                                       list(year=as.character(yr),bank=banks[i]))
+#               if(banks[i] == "GB") fig.title <- substitute(bold(paste("Meat Weight (", bank,"-Spr-",year,")",sep="")),
+#                                                            list(year=as.character(yr),bank=banks[i]))
+#               leg.title <- "Meat Weight (g)"
+#               
+#             } # end if(maps.to.make[m]  %in% c("MW-spatial")  
+#             
+#             if(maps.to.make[m]  %in% c("SH-spatial"))   
+#             {
+#               base.lvls <- c(0,50,70,80,90,100,110,120,150,200)
+#               cols <- rev(viridis::inferno(length(base.lvls)-1,alpha=0.7,begin=0.35,end=1))
+#               # Get the levels correct            
+#               fig.title <- substitute(bold(paste("Shell Height (", bank,"-",year,")",sep="")),
+#                                       list(year=as.character(yr),bank=banks[i]))
+#               if(banks[i] == "GB") fig.title <- substitute(bold(paste("Shell Height (", bank,"-Spr-",year,")",sep="")),
+#                                                            list(year=as.character(yr),bank=banks[i]))
+#               leg.title <- "Shell Height (mm)"
+#               
+#             } # end if(maps.to.make[m]  %in% c("SH-spatial")  
+#             
+#             
+#             if(maps.to.make[m]  %in% c("SH.GP-spatial"))   
+#             {
+#               base.lvls <- c(0,0.05,0.1,0.2,0.3,0.5,0.75,1,2,10)
+#               cols <- rev(viridis::inferno(length(base.lvls)-1,alpha=0.7,begin=0.35,end=1))
+#               # Figure title     
+#               fig.title <- substitute(bold(paste("Growth Potential SH  (", bank,"-",year,")",sep="")),
+#                                       list(year=as.character(yr),bank=banks[i]))
+#               if(banks[i] == "GB") fig.title <- substitute(bold(paste("Growth Potential SH (", bank,"-Spr-",year,")",sep="")),
+#                                                            list(year=as.character(yr),bank=banks[i]))
+#               leg.title <- "Growth Potential (SH)"
+#               
+#             } # end if(maps.to.make[m]  %in% c("SH.GP-spatial")  
+#             
+#             if(maps.to.make[m]  %in% c("MW.GP-spatial"))   
+#             {
+#               base.lvls <- c(0,0.05,0.1,0.2,0.3,0.5,0.75,1,2,10)
+#               cols <- rev(viridis::inferno(length(base.lvls)-1,alpha=0.7,begin=0.35,end=1))
+#               fig.title <- substitute(bold(paste("Growth Potential MW  (", bank,"-",year,")",sep="")),
+#                                       list(year=as.character(yr),bank=banks[i]))
+#               if(banks[i] == "GB") fig.title <- substitute(bold(paste("Growth Potential MW (", bank,"-Spr-",year,")",sep="")),
+#                                                            list(year=as.character(yr),bank=banks[i]))
+#               leg.title <- "Growth Potential (MW)"
+#               
+#             } # end if(maps.to.make[m]  %in% c("SH.GP-spatial")  
+#             
+#             # Now for the user specified SH bins, if they exist...
+#             if(maps.to.make[m]  %in% bin.names) 
+#             {
+#               base.lvls=c(0,1,5,10,50,100,500,1000,2000,5000,10000,20000,50000,1e6)
+#               cols <- c(rev(viridis::plasma(length(base.lvls[base.lvls < 2000]),alpha=0.7,begin=0.6,end=1)),
+#                         rev(viridis::plasma(length(base.lvls[base.lvls > 1000])-1,alpha=0.8,begin=0.1,end=0.5)))
+#               
+#               if(length(grep("bm",maps.to.make[m])) > 0) # if we are looking at biomass figures...
+#               {
+#                 base.lvls= c(0,0.005,0.01,0.05,0.1,0.5,1,2,5,10,20,50,1000)
+#                 cols <- c(rev(viridis::magma(length(base.lvls[base.lvls < 1]),alpha=0.7,begin=0.6,end=1)),
+#                           rev(viridis::magma(length(base.lvls[base.lvls > 0.5])-1,alpha=0.8,begin=0.1,end=0.5)))
+#               } # end if(length(grep("bm",maps.to.make[m])) > 0) 
+#               
+#               # Now set up the figure titles, different title depending on the spatial map here.
+#               count = count + 1
+#               
+#               if(count > num.bins/2) count = 1 # This resets the counter to start over for the Biomass plots.
+#               # Now I can get a nice name for the figure
+#               if(count == 1) fig.title.start <- paste("Scallops 0-",user.bins[count]-1," mm (",sep="")
+#               if(count > 1 && count < num.bins/2) fig.title.start <- paste("Scallops ", user.bins[count-1] ,"-" , user.bins[count]-1," mm (",sep="")
+#               if(count == num.bins/2) fig.title.start <- paste("Scallops", user.bins[count-1],"+ mm (",sep="")
+#               
+#               fig.title <- substitute(bold(paste(fts, bank,"-",year,")",sep="")),
+#                                       list(a=as.character(CS),year=as.character(yr),bank=banks[i],fts = fig.title.start))
+#               if(banks[i] == "GB") fig.title <- substitute(bold(paste(fts, bank,"-Spr-",year,")",sep="")),
+#                                                            list(a=as.character(CS),year=as.character(yr),bank=banks[i],fts = fig.title.start))
+#               leg.title <- N.tow.lab # Add a title for the legend.
+#               if(length(grep("bm",maps.to.make[m])) >0) leg.title <- B.tow.lab # If it is biomass then the legend needs the biomass title.
+#             } #end if(maps.to.make[m]  %in% bin.names) 
+#             
+#             # Don't add the titles?
+#             if(add.title == T)  p <- p + ggtitle(fig.title) + theme(plot.title = element_text(face = "bold",size=20, hjust=0.5))
+#             
+#             ######## Produce the figure######## Produce the figure######## Produce the figure######## Produce the figure
+#             ######## Produce the figure######## Produce the figure######## Produce the figure######## Produce the figure
+#             # Do we want to save the figure to a file or just output to the screen?  
+#             if(fig == "png") png(paste(plot.dir,maps.to.make[m],".png",sep=""),units="in",width = 11,height = 8.5,res=420,bg = "transparent")
+#             if(fig == "pdf") pdf(paste(plot.dir,maps.to.make[m],".pdf",sep=""),width = 11,height = 8.5,bg = "transparent")
+#             if(fig == "screen") windows(11,8.5)
+# 
+#             if(exists("poly_to_add")){
+#               if(maps.to.make[m] %in% c("MW.GP-spatial","MW-spatial","CF-spatial","MC-spatial")){
+#                 if(!banks[i] == "Ger") bound.poly.surv.sf <- st_difference(bound.poly.surv.sf, poly_to_add)
+#               }
+#               
+#               if((banks[i] == "GBa" & !maps.to.make[m] %in% c("MW.GP-spatial","MW-spatial","CF-spatial","MC-spatial"))|
+#                  !banks[i]=="GBa"){
+#                 if(!st_geometry(bound.poly.surv.sf) == st_geometry(st_union(bound.poly.surv.sf, poly_to_add))){
+#                   if(!banks[i] == "Ger") bound.poly.surv.sf <- st_union(bound.poly.surv.sf, poly_to_add)
+#                 }
+#               }
+#               rm(poly_to_add)
+#             }
+#            
+#             # if(is.null(mod.res[[maps.to.make[m]]]) & file.exists(paste0(direct,"Data/Survey_data/",yr,"/Survey_summary_output/",banks[i],"/",maps.to.make[m],".Rdata"))){
+#             #   load(paste0(direct,"Data/Survey_data/",yr,"/Survey_summary_output/",banks[i],"/",maps.to.make[m],".Rdata"))
+#             # }
+#             #
+#             
+#             # Here we add our layer to the object above.  This is going to become a list so we can save it and modify it outside Figures.
+#             if(!is.null(mod.res[[maps.to.make[m]]])){
+#               if(banks[i] %in% c("GBa", "GBb")) {
+#                 p2 <- pecjector(gg.obj = p, 
+#                                 area = banks[i],
+#                                 legend=T,
+#                                 plot=F,
+#                                 repo = direct_fns, 
+#                                 c_sys = st_crs(loc.sf)$epsg,
+#                                 add_inla= list(field = mod.res[[maps.to.make[m]]],
+#                                                mesh = mesh,
+#                                                dims = s.res,
+#                                                clip = bound.poly.surv.sf,
+#                                                scale = list(scale = "discrete",
+#                                                             breaks = base.lvls,
+#                                                             palette = cols,
+#                                                             lims = c(floor(min(mod.res[[maps.to.make[m]]]$est)), ceiling(max(mod.res[[maps.to.make[m]]]$est))),
+#                                                             #leg.name=leg.title,
+#                                                             alpha=0.75))) +
+#                   geom_sf(data=bound.poly.surv.sf, colour="black", fill=NA) + coord_sf(expand=F)
+#               }
+#               if(banks[i] %in% spat.name) {
+#                 p2 <- pecjector(gg.obj = p, 
+#                                 area = "GBa",
+#                                 legend=T,
+#                                 plot=F,
+#                                 repo = direct_fns, 
+#                                 c_sys = st_crs(loc.sf)$epsg,
+#                                 add_inla= list(field = mod.res[[maps.to.make[m]]],
+#                                                mesh = mesh,
+#                                                dims = s.res,
+#                                                clip = bound.poly.surv.sf,
+#                                                scale = list(scale = "discrete",
+#                                                             breaks = base.lvls,
+#                                                             palette = cols,
+#                                                             lims = c(floor(min(mod.res[[maps.to.make[m]]]$est)), ceiling(max(mod.res[[maps.to.make[m]]]$est))),
+#                                                             #leg.name=leg.title,
+#                                                             alpha=0.75))) +
+#                   geom_sf(data=bound.poly.surv.sf, colour="black", fill=NA) + coord_sf(expand=F)
+#               }
+#               if(!banks[i] %in% c("GBa", "GBb", spat.name)) {
+#                 p2 <- pecjector(gg.obj = p, 
+#                                 area = banks[i],
+#                                 legend=T,
+#                                 plot=F,
+#                                 repo = direct_fns, 
+#                                 c_sys = st_crs(loc.sf)$epsg,
+#                                 add_inla= list(field = mod.res[[maps.to.make[m]]],
+#                                                mesh = mesh,
+#                                                dims=s.res,
+#                                                clip = bound.poly.surv.sf,
+#                                                scale = list(scale = "discrete",
+#                                                             breaks = base.lvls,
+#                                                             palette = cols,
+#                                                             #leg.name=leg.title,
+#                                                             alpha=0.75))) +
+#                   geom_sf(data=bound.poly.surv.sf, colour="black", fill=NA) + coord_sf(expand=F)
+#               }
+#             }
+#             if(is.null(mod.res[[maps.to.make[m]]])){
+#               p2 <- pecjector(gg.obj = p, 
+#                               area = banks[i],
+#                               legend=T,
+#                               plot=F,
+#                               repo = direct_fns, 
+#                               c_sys = st_crs(loc.sf)$epsg) +
+#                 geom_sf(data=bound.poly.surv.sf, colour="black", fill=NA) + coord_sf(expand=F)
+#             }
+#                 
+#         
+#            #plot(mesh)
+#            
+#             ################ ENd produce the figure################ ENd produce the figure################ ENd produce the figure
+#             ################ ENd produce the figure################ ENd produce the figure################ ENd produce the figure
+#             
+#             
+#             ############  Add the points and the legend to the figure############  Add the points and the legend to the figure
+#             ############  Add the points and the legend to the figure############  Add the points and the legend to the figure
+#             ############  Add the points and the legend to the figure############  Add the points and the legend to the figure
+#             # Add the regular survey tows, note this if statement is used to NOT add the following code to these plots...
+#      
+#             if(maps.to.make[m] %in% c("PR-spatial", "Rec-spatial", "FR-spatial",bin.names, "SH-spatial", "SH.GP-spatial","Clap-spatial", "Clap-abund-spatial") | 
+#                maps.to.make[m] %in% c("MW.GP-spatial","MW-spatial","CF-spatial","MC-spatial") & banks[i] %in% c("Mid", "GB"))
+#             {
+#              surv <- st_as_sf(surv.Live[[banks[i]]],coords = c('lon','lat'),crs = 4326,remove=F) %>% 
+#                 dplyr::filter(year == yr & state == 'live')
+#               surv <- st_transform(surv,crs = st_crs(loc.sf)$epsg)
+#               surv$`Tow type` <- paste0('regular (n = ',length(surv$random[surv$random==1]),")")
+#               if(banks[i] != 'Ger') surv$`Tow type`[surv$random != 1] <- paste0('exploratory (n = ',length(surv$random[surv$random!=1]),")")
+#               if(banks[i] == 'Ger') surv$`Tow type`[!surv$random %in% c(1,3)] <- paste0('exploratory (n = ',length(surv$random[!surv$random %in% c(1,3)]),")")
+#               if(banks[i] == 'Ger') surv$`Tow type`[surv$random == 3] <- paste0('repeated (n = ',length(surv$random[surv$random==3]),")")
+#               if(banks[i] == 'GB') {
+#                 surv$`Tow type`[surv$random == 3] <- paste0('regular (n = ',length(surv$random[surv$random==3]),")")
+#                 surv$`Tow type`[surv$random == 2] <- paste0('exploratory (n = ',length(surv$random[surv$random==2]),")")
+#               }
+#               # Get the shapes for symbols we want, this should do what we want for all cases we've ever experienced...
+#               if(length(unique(surv$`Tow type`)) ==1) shp <- 21
+#               if(length(unique(surv$`Tow type`)) ==2) shp <- c(17,21)
+#               if(length(unique(surv$`Tow type`)) ==3) shp <- c(17,21,15)
+#               if(banks[i] == "Ger" & length(shp) == 2) shp <- c(21,15)
+#               
+#               # Make the plot
+#               p3 <- p2 + geom_sf(data=surv,aes(shape=`Tow type`),size=2) + scale_shape_manual(values = shp) + coord_sf(expand=F) +
+#                 theme(legend.key = element_rect(fill=NA))
+#             }
+# 
+#             if(maps.to.make[m] %in% c("MW.GP-spatial","MW-spatial","CF-spatial","MC-spatial") & !banks[i] %in% c("Mid", "GB"))
+#             {
+#               #detailed_tows <- unique(mw[[banks[i]]][mw[[banks[i]]]$year==yr,]$tow)
+#               surv <- st_as_sf(unique(mw[[banks[i]]][mw[[banks[i]]]$year==yr,c("lon", "lat")]),coords = c('lon','lat'),crs = 4326)
+#               surv <- st_transform(surv,crs = st_crs(loc.sf)$epsg)
+#               surv$`Tow type` <- paste0('detailed (n = ',nrow(surv),")")
+#               p3 <- p2 + geom_sf(data=surv,aes(shape=`Tow type`),size=2) + scale_shape_manual(values = 21) + coord_sf(expand=F) +
+#                 theme(legend.key = element_rect(fill=NA))
+#             }
+#             
+#             ## NEXT UP FIGURE OUT THE SEEDBOXES!
+#             
+#             # Finally add seedboxes as appropriate
+#             if(length(sb[,1]) > 0) 
+#             {
+#               sb[,c("X", "Y")] <- apply(sb[,c("X", "Y")], 2, function(x) as.numeric(x))
+#               sbs <- as.PolySet(sb, projection = "LL")
+#               if(!"SID" %in% names(sbs)) sbs$SID <- 1
+#               sb.sf <- pbs_2_sf(sbs, lon="X", lat="Y")
+#               sb.sf <- st_transform(sb.sf,crs = st_crs(loc.sf)$epsg)
+#               p3 <- p3 + geom_sf(data= sb.sf,fill=NA,lwd=1) + coord_sf(expand=F)
+#             }
+#             
+#             # Now print the figure
+#             print(p3 + guides(fill=guide_legend(order=2), shape=guide_legend(order=1)))
+#        
+#             if(save.gg == T) save(p3,file = paste0(direct,"Data/Survey_data/",yr,"/Survey_summary_output/",banks[i],"/",maps.to.make[m],".Rdata"))
+#             if(fig != "screen") dev.off()
+#             
+#           } # end for(m in 1:n.maps)  
+#         }# end if(length(spatial.maps) > 0) 
+#         
+#       }   # end if(length(spatial.maps > 0) || any(plots %in% "user.SH.bins"))
     } # end if(banks[i] %in% c("BBn" ,"BBs" ,"Ger", "Mid", "Sab", "GB" ,"GBb", "GBa"))
     ############  END THE INLA FIGURES ############  END THE INLA FIGURES  ############  END THE INLA FIGURES
     ############  END THE INLA FIGURES############  END THE INLA FIGURES############  END THE INLA FIGURES
@@ -2232,7 +2275,7 @@ if(banks[i] %in% c("Mid"))
       
       if(add.title == F) survey.ts.N.title <- ""
       if(fig == "screen") windows(8.5,11)
-      
+      browser()
       if(fig == "png")png(paste(plot.dir,"/abundance_ts.png",sep=""),units="in",
                           width = 8.5, height = 11,res=420,bg="transparent")
       if(fig == "pdf") pdf(paste(plot.dir,"/abundance_ts.pdf",sep=""),width = 8.5, height = 11)
@@ -2498,7 +2541,7 @@ if(banks[i] %in% c("Mid"))
       if(banks[i] == "GB") survey.ts.N.title <- substitute(bold(paste("Survey abundance time series (",bank,"-Spr)",sep="")),
                                                            list(year=as.character(yr),bank=banks[i]))
       
-      
+      browser()
       if(add.title == F) survey.ts.N.title <- ""
       if(fig == "screen") windows(8.5,11)
       if(fig == "png") png(paste(plot.dir,"/abundance_user_SH_bins_ts.png",sep=""),units="in",
@@ -2585,6 +2628,7 @@ if(banks[i] %in% c("Mid"))
       if(add.title == F) SHF.title <- ""
       if(fig == "screen") windows(8.5,11)
       if(fig == "png") {
+        browser()
         png(paste(plot.dir,"/SHF.png",sep=""),units="in",width = 8.5, 
             height = 11,res=420,bg="transparent")
       }
@@ -2595,10 +2639,10 @@ if(banks[i] %in% c("Mid"))
       {
         if(!grepl(x=banks[i], pattern="Ban")) {
           shf.years <- survey.obj[[banks[i]]][[1]]$year[(length(survey.obj[[banks[i]]][[1]]$year)-6):
-                                                          length(survey.obj[[banks[i]]][[1]]$year)]
+                                                          (length(survey.obj[[banks[i]]][[1]]$year))]
           s.size <- survey.obj[[banks[i]]][[1]]$n[survey.obj[[banks[i]]][[1]]$year %in% shf.years]
           
-          shf.plt(survey.obj[[banks[i]]],from='surv',yr=shf.years, col1='grey80',col2=1,rel=F,#ymax = 100,
+          shf.plt(survey.obj[[banks[i]]],from='surv',yr=shf.years, col1='grey80',col2=1,rel=F,ymax = 100,
                   recline=c(RS,CS),add.title = T,titl = SHF.title,cex.mn=3,sample.size = T)	
           if(fig != "screen") dev.off()
         }
@@ -2917,8 +2961,6 @@ if(banks[i] %in% c("Mid"))
       ts_df
       
       
-      
-      subarea_LTM <- melt(subarea_df[!subarea_df$year==yr, c("subarea", "N", "NPR", "NR")], id.vars="subarea")
       subarea_LTM <- aggregate(data = subarea_LTM, value ~ subarea + variable, FUN = median)
       subarea_abund <- melt(subarea_df[subarea_df$year==yr, c("subarea", "N", "NPR", "NR")], id.vars="subarea")
       subarea_abund_cv <- melt(subarea_df[subarea_df$year==yr, c("subarea", "N.cv", "NPR.cv", "NR.cv")], id.vars="subarea", variable.name = "CV")
@@ -3158,6 +3200,7 @@ if(banks[i] %in% c("Mid"))
             if(fig == "pdf") pdf(paste(plot.dir,box.names[j],"-abundance_user_SH_bins_ts.pdf",sep=""),
                                  width = 8.5, height = 11) 
             if(fig == "screen") windows(8.5,11)
+            
             survey.ts(boxy$model.dat,min(boxy$model.dat$year,na.rm=T):yr,pdf=F, Npt=T,
                       areas=NULL,clr=c('blue',"blue","darkgrey"),se=F,pch=16,ys=1.4,
                       add.title = add.title,titl = seedbox.abund.title,cx.mn=3,axis.cx = 1.5,user.bins=user.bins)

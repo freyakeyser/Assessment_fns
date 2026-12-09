@@ -98,43 +98,43 @@ str <- Sys.time()
 survey.figs(direct = direct, direct_fns=direct_fns, fig="png",
             yr=2026, 
             banks = c(
-                   #"BBn"#,
-              #"Ger"#, # german error early
-               #"Mid"#,
+              #"BBn",
+              #"Ger", # german error early
+              #"Mid"#,
               # "Sab",
-               "GBa",
-                "GBb"#,
-             #"GB"#,
-           #  "BBs"#,
+             # "GBa"#,
+             "GBb"#,
+              #"GB"#,
+              #  "BBs"#,
               #"Ban",
               # "BanIce"
             ),
             s.res="high",
-             plots = c(
-            "Survey",
-            "abund-ts",
-          "biomass-ts",
-           "SHF",
-         "user.SH.bins",
-          "MW-SH",
-          "clapper-abund-ts",
-         "clapper-per-ts",
-         # "SH-MW-CF-ts",
-          "breakdown",
-                  "PR-spatial",
-                   "Rec-spatial",
-                "FR-spatial",
-            "CF-spatial",
-                "MC-spatial",
-             "Clap-spatial",
-             "MW-spatial", "SH-spatial",
-             "MW.GP-spatial",
-             "SH.GP-spatial"#,
-         # #"SHF-large",
-         # "seedboxes"
+            plots = c(
+              # "Survey",
+               #"abund-ts",
+               #"biomass-ts"#,
+              # "SHF",
+             "user.SH.bins"#,
+              # "MW-SH",
+              # "clapper-abund-ts",
+              # "clapper-per-ts",
+              # "SH-MW-CF-ts",
+              # "breakdown",
+               # "PR-spatial",
+               # "Rec-spatial",
+               # "FR-spatial"#,
+              # "CF-spatial",
+              # "MC-spatial",
+              # "Clap-spatial",
+              # "MW-spatial", "SH-spatial",
+              # "MW.GP-spatial",
+              # "SH.GP-spatial",
+              # "SHF-large",
+              # "seedboxes"
               ), 
             bathy=c(10,'c'), 
-            sub.area=F, INLA="run.full", season="testing", nickname="summer2026", layout="portrait", gis.repo="C:/Users/keyserf/Documents/Github/GIS_layers")
+            sub.area=F, INLA="load", season="both", nickname=NULL, layout="landscape", gis.repo="C:/Users/keyserf/Documents/Github/GIS_layers")
 
 
 Sys.time() -str

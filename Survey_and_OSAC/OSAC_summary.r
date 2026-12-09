@@ -52,7 +52,7 @@
 ##########################################################################################################
 
 OSAC_summary <- function(yr = as.numeric(format(Sys.time(), "%Y")), mx.dt = as.Date(format(Sys.time(), "%Y-%m-%d")),
-                         bank = "all",low.banks = c("Ban","Mid","Sab","Ger","BBs","SPB"),high.banks = c("BBn","GBa","GBb"),
+                         bank = "all",low.banks = c("Ban","Mid","Sab","Ger","BBs","SPB", "25", "26"),high.banks = c("BBn","GBa","GBb"),
                          low = 1,high = 10, extreme = 50,
                          poly.brd = "black", mini.figs=F, add.titles = T,
                          save.fig = F,save.res=F, rdata.logs=F, export=F,calc.mc = T, 
@@ -60,6 +60,8 @@ OSAC_summary <- function(yr = as.numeric(format(Sys.time(), "%Y")), mx.dt = as.D
                          un=NULL,pw=NULL,db.con="ptran")
 {
   options(timeout=120)
+  require(tidyverse)
+  require(dplyr)
   # Load functions and external datafiles we might need
   if(missing(direct_fns))
   {
@@ -105,7 +107,7 @@ OSAC_summary <- function(yr = as.numeric(format(Sys.time(), "%Y")), mx.dt = as.D
   if(!is.null(bank))
   {
     years.t = 1981:yr # The years of interest make temporary as this could be overwritten when I bring in the survey results...
-    if(bank == "all") bank <- c("Ban","Mid","Sab","Ger","BBs","BBn","GBa","GBb","SPB")
+    if(bank == "all") bank <- c("Ban","Mid","Sab","Ger","BBs","BBn","GBa","GBb","SPB", "25", "26", "27")
     # Read1 The fishery regulations are located here.
     fish.regs <- read.csv(paste(direct,"data/Fishery_regulations_by_bank.csv",sep=""))
     fish.regs <- subset(fish.regs,year==yr)
@@ -246,10 +248,16 @@ OSAC_summary <- function(yr = as.numeric(format(Sys.time(), "%Y")), mx.dt = as.D
     #as I already have these data and from the fishery figures function.  Only problem is I don't have number of trips correct in that function 
     #  (is provides number of watches I think) for the cpue ts info, I'll need to encorporate something like the below line which gets that info...
     #tmp <- aggregate(tripnum~bank+year+fleet,fish.dat,FUN=function(x) length(unique(x)))
+    fish.dat$bankreal <- fish.dat$bank
     fishery.results <- NULL
     for(i in 1:length(bnk))
     {
       print(paste0("fishery.results - ", bnk[i]))
+      
+      if(bnk[i] == "25") fish.dat$bank[fish.dat$bank %in% c("Ban", "Mid", "Sab")] <- 25
+      if(bnk[i] == "26") fish.dat$bank[fish.dat$bank %in% c("BBn", "BBs", "Ger")] <- 26
+      if(bnk[i] == "27") fish.dat$bank[fish.dat$bank %in% c("GBa", "GBb")] <- 27
+      if(!bnk[i] %in% c("25", "26", "27")) fish.dat$bank <- fish.dat$bankreal
       
       # Now subset the fishery data if we need to remove some data (usually b/c recent data is not QA/QC ready) ...
       bank.fish <- subset(fish.dat, bank == bnk[i] & date < mx.dt)
@@ -327,7 +335,7 @@ OSAC_summary <- function(yr = as.numeric(format(Sys.time(), "%Y")), mx.dt = as.D
       } # end if(length(survey.obj[[bnk[i]]][[1]]$l.bar) > 0)
       
       # Looks good.  I'd have the y axis go to 0. I don't love the point for the stock status value (but I do like that it is clear that in 2025 this is the value, whereas the lines I used made it muddy to know what year it was). Maybe just a totally different color for the point (like blue) would make it pop more and make me happy.
-      
+      browser()
       # for banks with new survey-index reference points, we need to plot the index for OSAC
       # follow the  methods from 2025 Reference Point framework
       if(bnk[i] %in% c("BBs", "Ger", "Sab", "GBb")){
@@ -547,11 +555,13 @@ OSAC_summary <- function(yr = as.numeric(format(Sys.time(), "%Y")), mx.dt = as.D
     ### Create the meat count table
     ### Uses data from Port Sampling Reports. You must copy all of the word docs from Offshore scallop/Amy/PortSampling/PSYEAR/JoansOriginals into your direct's Data/Port_Sampling/2018 folder (whichever year you're on)
     ### Only copy over the word docs that have Fsh or Fzn in the names.
+    
     if(calc.mc == T)
     {
+      
       print("meat count")
       # Set up the path you want to go to pull the data in from, the default is the Port Sampling Reports folder
-      if(mc.path == "default") mc.path <- paste0("Data/PortSampling/PS", yr, "/Reports/")
+      if(mc.path == "default") mc.path <- paste0("Data/PortSampling/PS", yr, "/Reports_txt/")
       path <-  paste0(direct,mc.path) 
       fnames <- list.files(path = path)
       meat.count <- meat.count.table(filenames=fnames, path=path)
@@ -668,7 +678,7 @@ OSAC_summary <- function(yr = as.numeric(format(Sys.time(), "%Y")), mx.dt = as.D
   if(is.null(bank) && calc.mc ==T)
   {
     # Set up the path you want to go to pull the data in, for now hard coded more or less, but we 
-    if(mc.path == "default") mc.path <- paste0("Data/PortSampling/PS", yr, "/Reports/")
+    if(mc.path == "default") mc.path <- paste0("Data/PortSampling/PS", yr, "/Reports_txt/")
     path <-  paste0(direct,mc.path) 
     fnames <- list.files(path = path)
     meat.count <- meat.count.table(filenames=fnames, path=path)

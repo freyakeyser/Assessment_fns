@@ -32,7 +32,7 @@ fork <- "FK"
 if(fork == "mar-scal") direct_fns <- "Y:/Offshore/Assessment/Assessment_fns/"
 if(!fork == "mar-scal") direct_fns <- paste0("C:/Users/keyserf/Documents/Github/Assessment_fns/") #, fork, "/")
 
-direct <- "Y:/Offshore/Assessment/"
+direct <- "C:/Users/keyserf/Documents/temp_data/"
 
 # All that is left to do is get the arguements for the final 3 model functions update and everything should be gold.
 #source(paste(direct_fns, "Model/Update_function_JAGS.r",sep=""))
@@ -80,8 +80,8 @@ direct <- "Y:/Offshore/Assessment/"
 ### 2022: FK broke up the Update_function_JAGS.r code into 2 separate scripts, and the projections are run below!
 #direct <- "Y:/Offshore/Assessment/"
 direct_fns <- "C:/Users/keyserf/Documents/Github/Assessment_fns/"
-direct_out <- "C:/Users/keyserf/Documents/"
-direct <- "C:/Users/keyserf/Documents/"
+direct_out <- "C:/Users/keyserf/Documents/temp_data/"
+direct <- "C:/Users/keyserf/Documents/temp_data/"
 source(paste0(direct_fns, "Model/model_inputs.r"))
 source(paste0(direct_fns, "Model/run_model.r"))
 source(paste(direct_fns,"Model/prediction_evaluation_function.r",sep="")) #The function to run the prediction evaluations
@@ -94,20 +94,20 @@ imputetype<-c("mixed")#, # 2022 conclusion is to use "mixed" for 2020 imputation
               
 banks <- c(#"GBa-West","GBa-Central","GBa-East","GBa-SC","GBa-DS","GBa-North","GBa-South","GBa-Core","GBa-Large_core",
   "GBa")
-yr <- 2025
+yr <- 2026
 
 for(b in banks){
   for(it in imputetype){
     print(b)
     print(it)
     # uncomment this the first time!
-    model_inputs(bank=b,
-                 yr=2025, # the survey year, not the current year if running in January-April
-                 impute=it,
-                 nickname=NULL,
-                 direct,
-                 direct_fns,
-                 survey.obj="C:/Users/keyserf/Documents/temp_data/Data/Survey_data/2025/Survey_summary_output/Survey_all_results.RData")
+    # model_inputs(bank=b,
+    #              yr=2026, # the survey year, not the current year if running in January-April
+    #              impute=it,
+    #              nickname=NULL,
+    #              direct,
+    #              direct_fns,
+    #              survey.obj="C:/Users/keyserf/Documents/temp_data/Data/Survey_data/2026/Survey_summary_output/Survey_all_results.RData")
     
     # runs the model IF run.model=T, and creates all figures
     run_model(banks=b,
@@ -116,17 +116,17 @@ for(b in banks){
               direct,
               direct_fns,
               direct_out,
-              run.model = T,
+              run.model = F,
               parallel=T,
               model.dat = paste0(direct_out, "Data/Model/",(yr+1),"/",b,"/Results/Model_testing_results.RData",sep=""),
               final.run=F,
-              jags.model = "Github/Assessment_fns/Model/DDwSE3_jags.bug",
+              jags.model = "Model/DDwSE3_jags.bug",
               # model.dat = paste0(direct_out, "Data/Model/",(yr+1),"/",b,"/Results/Model_testing_results_", it, ".RData",sep=""),
               # final.run=F,
               #nchains = 8,niter = 175000, nburn = 100000, nthin = 20,
               export.tables=T,
               make.diag.figs = T,
-              make.update.figs = T,
+              make.update.figs = F,
               decision.seq=seq(0,2000,100),# set to NULL for default!
               language="en",
               fig="png")
@@ -139,9 +139,9 @@ for(b in banks){
 
       #Prediction Evaluation using the current year CF, this isn't how we model it as we don't know g2/gR2 when we do our predictions
       pred.eval(input = DD.lst[[b]], priors = DD.out[[b]]$priors, pe.years= yr:(yr-6), growth="both",
-                model = paste0("Github/Assessment_fns/Model/DDwSE3_jags.bug"),  bank=b,
+                model = "/Model/DDwSE3_jags.bug",  bank=b,
                 parameters = DD.out[[b]]$parameters, niter = 175000, nburn = 100000, nthin = 20, nchains=8,
-                direct=direct, save.res=paste0(direct_out, "Data/Model/", yr+1, "/", b, "/Results/", it,"/"))
+                direct=direct, direct_fns=direct_fns, save.res=paste0(direct_out, "Data/Model/", yr+1, "/", b, "/Results/", it,"/"))
 
       # modelled:
       # Up to 2016
@@ -167,6 +167,12 @@ for(b in banks){
 
       #saveRDS(out.modelled, paste0(direct, "Data/Model/out_modelled_GBa_2025-11-18.RDS"))
       out.modelled <- readRDS(paste0(direct, "Data/Model/out_modelled_GBa_2025-11-18.RDS"))
+      
+      for(y in 2025:yr){
+        print(y)
+        load(paste(direct, "Data/Model/",y,"/",b,"/Results/", it, "/Projection_evaluation_modelled_growth.RData",sep=''))
+        out.modelled[[as.character(y-1)]] <- out[[as.character(y-1)]]
+      }
       
       load(paste(direct_out,"Data/Model/",(yr+1),"/",b,"/Results/", it, "/Projection_evaluation_modelled_growth.RData",sep=''))
       
@@ -199,9 +205,9 @@ for(b in banks){
       #saveRDS(out.realized, paste0(direct, "Data/Model/out_realized_GBa_2025-11-18.RDS"))
       out.realized <- readRDS(paste0(direct, "Data/Model/out_realized_GBa_2025-11-18.RDS"))
       
-      for(y in 2025){
+      for(y in 2025:yr){
         print(y)
-        load(paste("Y:/Offshore/Assessment/Data/Model/",2025,"/",b,"/Results/", it, "/Projection_evaluation_realized_growth.RData",sep=''))
+        load(paste(direct, "Data/Model/",y,"/",b,"/Results/", it, "/Projection_evaluation_realized_growth.RData",sep=''))
         out.realized[[as.character(y-1)]] <- out[[as.character(y-1)]]
       }
 

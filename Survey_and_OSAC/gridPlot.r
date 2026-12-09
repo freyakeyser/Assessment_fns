@@ -58,7 +58,12 @@ gridPlot <- function(Data,domain.poly,lvls,bcol="YlGnBu",border=1,FUN=mean,grid.
 	# Reset the levels giving the max level a value 100* actual value.
 	lvls<-c(lvls,max(lvls)*100)
 	# Make the color palette
-	cols   <- brewer.pal(length(lvls),bcol) 
+	if(length(lvls)>9){
+	  cols   <- c("#ffffff00", brewer.pal(9,bcol))
+	}
+	if(length(lvls)<10){
+	  cols   <- brewer.pal(length(lvls),bcol) 
+	}
 	# Give the values of the data the appropriate color for the spatial plot, lvls gives the cut point for the variable
 	pdata  <- makeProps(pdata, lvls, "col", cols) 
 	# Add a string of whatever border is set to for the data.

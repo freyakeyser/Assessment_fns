@@ -103,9 +103,11 @@ survey.ts <- function(shf, years=1981:2008, Bank='GBa', type = "N",pdf=F, plots=
       dat2 <- dat2[order(dat2$year),]
     } # end if(length(missing.years > 0))
   }
+  
   # If making user SH bin plots I need to get the correct names...
   if(!is.null(user.bins))
   {
+    
     # Get the names for the user bins and good names for the final results...
     bnames <- paste0("bin_lt_",user.bins[1])
     mean.names <- paste0("mean_lt_",user.bins[1])
@@ -126,6 +128,7 @@ survey.ts <- function(shf, years=1981:2008, Bank='GBa', type = "N",pdf=F, plots=
         CV.names[p] <- paste0("CV_",user.bins[p-1],"_plus")
       } # end if(p == length(user.bins)+1) 
     } # End for(p in 1:length(user.bins)+1) 
+    
     bnames <- c(bnames,paste0(bnames,"_bm"))
     mean.names <- c(mean.names,paste0(mean.names,"_bm"))
     CV.names <- c(CV.names,paste0(CV.names,"_bm"))
@@ -178,7 +181,7 @@ survey.ts <- function(shf, years=1981:2008, Bank='GBa', type = "N",pdf=F, plots=
     if(!is.null(dat2))  dat2 <-  dat2[,c(which(names(dat2) %in% c("n","year")),grep("I",names(dat2)))]
   }  # if(type == "B" & is.null(user.bins)) 
   
-  # If making the abudance plots  but using the user specified SH bins.
+  # If making the abundance plots but using the user specified SH bins.
   if(type == "N" && !is.null(user.bins)) 
   {
     shf <-  shf[,c(which(names(shf) %in% c("n","year",mean.names,CV.names)))]
@@ -212,8 +215,8 @@ survey.ts <- function(shf, years=1981:2008, Bank='GBa', type = "N",pdf=F, plots=
     if(!is.null(user.bins))
     {
       if(i == 1) plot.names[[i]] <- substitute(paste(phantom(0),"<", a," mm",sep=""),list(a = user.bins[i]))
-      if(i > 1 && i < length(mn.tmp)) plot.names[[i]] <- substitute(paste(a ,"-", b, " mm",sep=""),list(a = user.bins[i]-1,b=user.bins[i]-1))
-      if(i == length(mn.tmp)) plot.names[[i]] <- substitute(paste(phantom(0)>= a, " mm",sep=""),list(a = user.bins[i]-1)) #phantom needed to make a leading math symbol...
+      if(i > 1 && i < length(mn.tmp)) plot.names[[i]] <- substitute(paste(a ,"-", b, " mm",sep=""),list(a = user.bins[i-1],b=user.bins[i]-1))
+      if(i == length(mn.tmp)) plot.names[[i]] <- substitute(paste(phantom(0)>= a, " mm",sep=""),list(a = user.bins[i-1])) #phantom needed to make a leading math symbol...
       
     } # end if(!is.null(user.bins))
     if(is.null(user.bins))

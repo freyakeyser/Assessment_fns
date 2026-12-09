@@ -3,8 +3,8 @@ library(rmarkdown)
 require(ggplot2)
 
 ######## prep input data if you haven't already
-year <- 2025
-reportyear <- 2025
+year <- 2026
+reportyear <- 2026
 #direct_fns <- "C:/Documents/Assessment_fns/"
 
 #################################################
@@ -15,7 +15,7 @@ direct_fns <- "C:/Users/keyserf/Documents/Github/Assessment_fns/"
 
 source(paste0(direct_fns, "Survey_and_OSAC/Survey_Summary_Word.R"))
 
-Survey_Summary_Word(year=reportyear, reportseason="summer",
+Survey_Summary_Word(year=reportyear, reportseason="both",
                     data=paste0("C:/Users/keyserf/Documents/temp_data/Data/Survey_data/", reportyear, "/Survey_summary_output/Survey_all_results.Rdata"),
                     direct="C:/Users/keyserf/Documents/temp_data/",
                     direct_fns = direct_fns)

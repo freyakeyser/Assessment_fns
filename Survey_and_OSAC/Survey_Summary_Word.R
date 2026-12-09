@@ -365,6 +365,22 @@ Survey_Summary_Word <- function(year=2017, reportseason="spring", subarea=F, dat
 
     spatial.sum.stats$abund <- rbind(spatial.sum.stats$abund, spatial.sum.stats.b)
 
+    spatial.sum.stats.c <- summary(surv.Clap.Rand[banks[i]][[1]][surv.Clap.Rand[banks[i]][[1]]$year==year, c("tot")])[c(1,3,4,6)]
+    spatial.sum.stats.c <- ScallopRound(spatial.sum.stats.c, 3)
+    spatial.sum.stats.c <- as.data.frame(t(as.data.frame(spatial.sum.stats.c)))
+    spatial.sum.stats.c$bank <- banks[i]
+    spatial.sum.stats.c$year <- year
+    
+    spatial.sum.stats$clap <- rbind(spatial.sum.stats$clap, spatial.sum.stats.c)
+    
+    spatial.sum.stats.pc <- summary(surv.Clap.Rand[banks[i]][[1]][surv.Clap.Rand[banks[i]][[1]]$year==year, c("clap.prop")])[c(1,3,4,6)]
+    spatial.sum.stats.pc <- ScallopRound(spatial.sum.stats.pc, 3)
+    spatial.sum.stats.pc <- as.data.frame(t(as.data.frame(spatial.sum.stats.pc)))
+    spatial.sum.stats.pc$bank <- banks[i]
+    spatial.sum.stats.pc$year <- year
+    
+    spatial.sum.stats$clap <- rbind(spatial.sum.stats$clap, spatial.sum.stats.pc)
+    
     # size range quartiles. This outputs a range that includes 75% of the scallops
     # total number per tow caught this year
     if(!banks[i] == "Ger"){
@@ -612,7 +628,7 @@ spatial.sum.stats$cf <- rbind(spatial.sum.stats$cf, spatial.sum.stats.c)
     ts$clap.propRec <- aggregate(clap.propRec~year,surv.Clap.Rand[[banks[i]]],mean)$clap.propRec
     ts$clap.propCom <- aggregate(clap.propCom~year,surv.Clap.Rand[[banks[i]]],mean)$clap.propCom
     
-    if(!banks[i] %in% "BBs"){
+    if(!banks[i] %in% c("BBs", "Ger")){
     clap <- data.frame(variable=c("NPRclap", "NRclap", "Nclap",
                                   "PRpercentclap", "Rpercentclap", "Cpercentclap"),
                        lastyear=c(clap.survey.obj[banks[i]][[1]]$bankpertow$NPR[clap.survey.obj[banks[i]][[1]]$bankpertow$year==lastyear],
@@ -656,6 +672,35 @@ spatial.sum.stats$cf <- rbind(spatial.sum.stats$cf, spatial.sum.stats.c)
                                     median(ts$clap.propPre[!ts$year==year], na.rm=T),
                                     median(ts$clap.propRec[!ts$year==year], na.rm=T),
                                     median(ts$clap.propCom[!ts$year==year], na.rm=T)))
+    }
+    
+    if(banks[i] %in% "Ger"){
+      
+      yrs <- min(surv.Clap.Rand[[banks[i]]]$year,na.rm=T):max(surv.Clap.Rand[[banks[i]]]$year,na.rm=T)
+      source(paste0(direct_fns, "Survey_and_OSAC/survey.ts.R"))
+      clap.survey.obj[banks[i]][[1]]$bankpertow <- survey.ts(clap.survey.obj[[banks[i]]][[1]],Bank=bank[i],pdf=F,axis.cx = 1.5, 
+                                                               titl = NULL,add.title=F, cx.mn=3, years=yrs,
+                                                               ht=7,wd=10,clr=c('blue',"blue","darkgrey"),se=T,pch=16, plots=c("pre",'rec','com'))
+      clap <- data.frame(variable=c("NPRclap", "NRclap", "Nclap",
+                                    "PRpercentclap", "Rpercentclap", "Cpercentclap"),
+                         lastyear=c(clap.survey.obj[banks[i]][[1]]$bankpertow$NPR[clap.survey.obj[banks[i]][[1]]$bankpertow$year==lastyear],
+                                    clap.survey.obj[banks[i]][[1]]$bankpertow$NR[clap.survey.obj[banks[i]][[1]]$bankpertow$year==lastyear],
+                                    clap.survey.obj[banks[i]][[1]]$bankpertow$N[clap.survey.obj[banks[i]][[1]]$bankpertow$year==lastyear],
+                                    ts$clap.propPre[ts$year==lastyear],
+                                    ts$clap.propRec[ts$year==lastyear],
+                                    ts$clap.propCom[ts$year==lastyear]),
+                         thisyear=c(clap.survey.obj[banks[i]][[1]]$bankpertow$NPR[clap.survey.obj[banks[i]][[1]]$bankpertow$year==year],
+                                    clap.survey.obj[banks[i]][[1]]$bankpertow$NR[clap.survey.obj[banks[i]][[1]]$bankpertow$year==year],
+                                    clap.survey.obj[banks[i]][[1]]$bankpertow$N[clap.survey.obj[banks[i]][[1]]$bankpertow$year==year],
+                                    ts$clap.propPre[ts$year==year],
+                                    ts$clap.propRec[ts$year==year],
+                                    ts$clap.propCom[ts$year==year]),
+                         LTM=c(median(clap.survey.obj[banks[i]][[1]]$bankpertow$NPR[!clap.survey.obj[banks[i]][[1]]$bankpertow$year==year], na.rm=T),
+                               median(clap.survey.obj[banks[i]][[1]]$bankpertow$NR[!clap.survey.obj[banks[i]][[1]]$bankpertow$year==year], na.rm=T),
+                               median(clap.survey.obj[banks[i]][[1]]$bankpertow$N[!clap.survey.obj[banks[i]][[1]]$bankpertow$year==year], na.rm=T),
+                               median(ts$clap.propPre[!ts$year==year], na.rm=T),
+                               median(ts$clap.propRec[!ts$year==year], na.rm=T),
+                               median(ts$clap.propCom[!ts$year==year], na.rm=T)))
     }
 
     clap$thisyear <- as.numeric(as.character(clap$thisyear))
